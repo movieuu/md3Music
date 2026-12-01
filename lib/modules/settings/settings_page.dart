@@ -23,6 +23,7 @@ import '../../core/build_flags.dart';
 import '../../core/platform_capabilities.dart';
 import '../../core/layout/page_title_alignment.dart';
 import '../../core/layout/page_layout.dart';
+import '../../core/widgets/byd_bottom_clearance.dart';
 import '../../core/layout/ui_density.dart';
 import '../../core/remote/remote_slider.dart';
 import '../../core/services/audio_service_io.dart';
@@ -1369,6 +1370,9 @@ class _SettingsPageState extends State<SettingsPage>
                   // 2×遮罩 overhang，首项不被半透明渐隐区压住。
                   padding: EdgeInsets.only(
                     top: glassTopContentInsetWithMask(context),
+                    // 车机底部 Dock 避让：列表只设了顶部内边距，底部靠一个固定间隔收尾，
+                    // Dock 压住时会盖住最后一项（设置页实测）。
+                    bottom: BydBottomClearance.activeClearance,
                   ),
                   children: [
                     // 桌面布局：设置页以分类树导航为主，搜索框在此布局下
@@ -1389,6 +1393,9 @@ class _SettingsPageState extends State<SettingsPage>
                   key: _sectionListKey(level),
                   padding: EdgeInsets.only(
                     top: glassTopContentInsetWithMask(context),
+                    // 车机底部 Dock 避让：列表只设了顶部内边距，底部靠一个固定间隔收尾，
+                    // Dock 压住时会盖住最后一项（设置页实测）。
+                    bottom: BydBottomClearance.activeClearance,
                   ),
                   children: [
                     ListTileTheme(
@@ -1424,6 +1431,9 @@ class _SettingsPageState extends State<SettingsPage>
         // 液态玻璃：两列都延伸到浮顶栏下，顶部留白同单栏口径。
         padding: EdgeInsets.only(
           top: glassTopContentInsetWithMask(context),
+          // 车机底部 Dock 避让：列表只设了顶部内边距，底部靠一个固定间隔收尾，
+          // Dock 压住时会盖住最后一项（设置页实测）。
+          bottom: BydBottomClearance.activeClearance,
         ),
         children: [
           // 同单栏：桌面布局下不显示搜索框（见 _buildPaneBody 内的说明）；
@@ -1450,6 +1460,9 @@ class _SettingsPageState extends State<SettingsPage>
                 key: _sectionListKey(level),
                 padding: EdgeInsets.only(
                   top: glassTopContentInsetWithMask(context),
+                  // 车机底部 Dock 避让：列表只设了顶部内边距，底部靠一个固定间隔收尾，
+                  // Dock 压住时会盖住最后一项（设置页实测）。
+                  bottom: BydBottomClearance.activeClearance,
                 ),
                 children: [
                   ListTileTheme(

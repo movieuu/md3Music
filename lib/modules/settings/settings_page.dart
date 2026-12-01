@@ -6658,6 +6658,9 @@ class _SettingsPageState extends State<SettingsPage>
 
   /// 「屏幕与视频」三级子页：Zen 长按、横屏沉浸、常亮、MV 画中画与弹幕。
   Widget _buildScreenVideoSubpage(ColorScheme colorScheme) {
+    // 车机底部 Dock 避让高度：与「车机模式」页里的同名滑条共用同一个持久化值
+    // （CarModeProvider.dockClearanceDp），两处入口改的是同一份设置。
+    final carMode = context.watch<CarModeProvider>();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -6684,6 +6687,62 @@ class _SettingsPageState extends State<SettingsPage>
             // 全局标志即时同步：再次进入播放器或旋转屏幕即按新值应用系统栏
             kLandscapeImmersiveEnabled = value;
           },
+        ),
+        // 车机底部 Dock 避让：车联 Dock 是绘在 App 之上的系统悬浮窗、不产生
+        // WindowInsets，SafeArea 挡不住，只能按实测高度补偿。补偿后播放页的
+        // 上一首/播放/下一首、首页迷你播放条、列表底部一起上抬。
+        // 0 = 不避让；进入沉浸态（上面那个开关打开）时自动让位。
+        // search: dock 避让 车机 底部 遮挡 播放按钮 下一首 上移 抬高
+        ListTile(
+          leading: Icon(
+            Icons.vertical_align_bottom,
+            color: colorScheme.primary,
+          ),
+          title: const Text('底部 Dock 避让'),
+          subtitle: kTvBuild
+              ? RemoteSlider(
+                  value: carMode.dockClearanceDp,
+                  min: 0,
+                  max: kCarModeDockClearanceMax,
+                  divisions: kCarModeDockClearanceMax.round(),
+                  label: '${carMode.dockClearanceDp.round()}dp',
+                  onChanged: (value) => context
+                      .read<CarModeProvider>()
+                      .setDockClearance(value, persist: false),
+                  onChangeEnd: (value) =>
+                      context.read<CarModeProvider>().setDockClearance(value),
+                )
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      carMode.dockClearanceDp <= 0
+                          ? '不避让：车机 Dock 会压住播放按钮'
+                          : '整个界面上抬 ${carMode.dockClearanceDp.round()}dp，避开底部 Dock',
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    M3ESlider(
+                      decoration: const M3ESliderDecoration(
+                        haptic: M3EHapticFeedback.medium,
+                        hapticConfig: M3EHapticConfig.discrete(),
+                      ),
+                      value: carMode.dockClearanceDp,
+                      min: 0,
+                      max: kCarModeDockClearanceMax,
+                      divisions: kCarModeDockClearanceMax.round(),
+                      label: '${carMode.dockClearanceDp.round()}dp',
+                      onChanged: (value) => context
+                          .read<CarModeProvider>()
+                          .setDockClearance(value, persist: false),
+                      onChangeEnd: (value) => context
+                          .read<CarModeProvider>()
+                          .setDockClearance(value),
+                    ),
+                  ],
+                ),
         ),
         // search: 屏幕常亮 常亮 息屏
         AppSwitchTile(

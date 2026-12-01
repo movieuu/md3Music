@@ -54,6 +54,7 @@ import 'core/utils/app_toast.dart';
 import 'core/widgets/app_background.dart';
 import 'core/widgets/desktop_input_layer.dart';
 import 'core/widgets/desktop_playback_keys.dart';
+import 'core/widgets/byd_bottom_clearance.dart';
 import 'core/widgets/safe_insets_guard.dart';
 import 'core/widgets/windows_window_frame.dart';
 import 'data/models/playlist.dart';
@@ -959,104 +960,106 @@ class _AppViewState extends State<_AppView> {
           child: DisplayScaleScope(
             scale: context.watch<ThemeProvider>().displayScale,
             child: SafeInsetsGuard(
-              child: _SystemUiUpdater(
-                child: Stack(
-                  children: [
-                    if (Platform.isWindows)
-                      Positioned.fill(
-                        child: ColoredBox(
-                          color: Theme.of(context).colorScheme.surface,
+              child: BydBottomClearance(
+                child: _SystemUiUpdater(
+                  child: Stack(
+                    children: [
+                      if (Platform.isWindows)
+                        Positioned.fill(
+                          child: ColoredBox(
+                            color: Theme.of(context).colorScheme.surface,
+                          ),
                         ),
-                      ),
-                    // 全局背景层（主页/底层背景）：复用 AppBackground 组件。
-                    // 二级页面由路由过渡内嵌 AppBackground，随页面位移入场。
-                    Positioned.fill(child: AppBackground()),
-                    // 车机模式：把整棵 Navigator 与常驻播放器面板并排。
-                    // 必须包在 Navigator **之外**（就是这里）——面板要同时覆盖
-                    // push 出来的所有二级页面，放进任何路由内部都覆盖不到。
-                    // 未开启车机模式（或当前页面声明抑制）时本组件原样返回 child，
-                    // 布局与改动前完全一致。
-                    // material_ui 兼容桥：chewie / dynamic_color / cached_network_image 等第三方包
-                    // 仍导入 package:flutter/material.dart，其 Theme.of(context) 取不到本项目的
-                    // material_ui 主题。本桥把 ThemeData / MaterialLocalizations 提供给它们。
-                    // 官方定位为过渡工具，待依赖全部迁移到 material_ui 后移除。
-                    // 本 Material 只包 **app 内容**（Navigator）。顶层悬浮层在同级的
-                    // 另一个 Material 里，理由见下面「顶层悬浮层组」。
-                    WindowsWindowFrame(
-                      child: Material(
-                        type: MaterialType.transparency,
-                        // 桌面方向键播放控制（↑↓ 应用音量 / ←→ 快进快退）。
-                        //
-                        // **必须挂在这里（`MaterialApp.builder` 之内），不能像
-                        // 空格 / F / Esc 那样挂到 `MaterialApp` 之外**：裸方向键
-                        // 已被框架 `WidgetsApp.defaultShortcuts` 绑成
-                        // `DirectionalFocusIntent`（焦点遍历），而那个 `Shortcuts`
-                        // 包着本 builder 的产物（`widgets/app.dart` 的
-                        // `Shortcuts(... child: builder(context, routing))`）。
-                        // 挂在外面永远收不到；挂在这里既比默认遍历先拿到按键，
-                        // 又仍在 Navigator 之上 —— 全部路由、弹层与车机面板都覆盖到。
-                        // 非 Windows 原样返回 child（TV / Android 树零变化）。
-                        child: DesktopPlaybackKeys(
-                          child: CarModePanel(
-                            // ignore: deprecated_member_use
-                            child: MaterialUiCompatibilityBridge(
-                              // TV 构建：dpad 遍历引擎（区域记忆 + 束流遍历 + 聚焦特效 +
-                              // 返回键收口 + debugOverlay 调试高亮）。正常构建不包。
-                              // tv: TV 构建再叠加 10-foot 内容作用域（overscan 安全边距
-                              // + 正文缩放下限，见 [_tvContentScope]），Dpad 引擎包在
-                              // 最内层。正常构建仍走 child! 原分支，树与改动前一致。
-                              child: kTvBuild
-                                  ? _tvMediaKeyFallback(
-                                      _tvContentScope(context, child),
-                                    )
-                                  : child!,
+                      // 全局背景层（主页/底层背景）：复用 AppBackground 组件。
+                      // 二级页面由路由过渡内嵌 AppBackground，随页面位移入场。
+                      Positioned.fill(child: AppBackground()),
+                      // 车机模式：把整棵 Navigator 与常驻播放器面板并排。
+                      // 必须包在 Navigator **之外**（就是这里）——面板要同时覆盖
+                      // push 出来的所有二级页面，放进任何路由内部都覆盖不到。
+                      // 未开启车机模式（或当前页面声明抑制）时本组件原样返回 child，
+                      // 布局与改动前完全一致。
+                      // material_ui 兼容桥：chewie / dynamic_color / cached_network_image 等第三方包
+                      // 仍导入 package:flutter/material.dart，其 Theme.of(context) 取不到本项目的
+                      // material_ui 主题。本桥把 ThemeData / MaterialLocalizations 提供给它们。
+                      // 官方定位为过渡工具，待依赖全部迁移到 material_ui 后移除。
+                      // 本 Material 只包 **app 内容**（Navigator）。顶层悬浮层在同级的
+                      // 另一个 Material 里，理由见下面「顶层悬浮层组」。
+                      WindowsWindowFrame(
+                        child: Material(
+                          type: MaterialType.transparency,
+                          // 桌面方向键播放控制（↑↓ 应用音量 / ←→ 快进快退）。
+                          //
+                          // **必须挂在这里（`MaterialApp.builder` 之内），不能像
+                          // 空格 / F / Esc 那样挂到 `MaterialApp` 之外**：裸方向键
+                          // 已被框架 `WidgetsApp.defaultShortcuts` 绑成
+                          // `DirectionalFocusIntent`（焦点遍历），而那个 `Shortcuts`
+                          // 包着本 builder 的产物（`widgets/app.dart` 的
+                          // `Shortcuts(... child: builder(context, routing))`）。
+                          // 挂在外面永远收不到；挂在这里既比默认遍历先拿到按键，
+                          // 又仍在 Navigator 之上 —— 全部路由、弹层与车机面板都覆盖到。
+                          // 非 Windows 原样返回 child（TV / Android 树零变化）。
+                          child: DesktopPlaybackKeys(
+                            child: CarModePanel(
+                              // ignore: deprecated_member_use
+                              child: MaterialUiCompatibilityBridge(
+                                // TV 构建：dpad 遍历引擎（区域记忆 + 束流遍历 + 聚焦特效 +
+                                // 返回键收口 + debugOverlay 调试高亮）。正常构建不包。
+                                // tv: TV 构建再叠加 10-foot 内容作用域（overscan 安全边距
+                                // + 正文缩放下限，见 [_tvContentScope]），Dpad 引擎包在
+                                // 最内层。正常构建仍走 child! 原分支，树与改动前一致。
+                                child: kTvBuild
+                                    ? _tvMediaKeyFallback(
+                                        _tvContentScope(context, child),
+                                      )
+                                    : child!,
+                              ),
                             ),
                           ),
                         ),
                       ),
-                    ),
-                    // 顶层悬浮层组：**必须留在 WindowsWindowFrame 之外**。
-                    //
-                    // Frame 在 Windows 上是一条 32dp 标题栏 + `Expanded` 正文
-                    //（见 windows_window_frame.dart）。而探针（封面探针 / MiniPlayer /
-                    // 底栏）量到的矩形都在 App 级「设计像素锚点」空间（含标题栏，
-                    // 见 ui_density.dart 的 DisplayScaleReference）；浮层若挂在 Frame
-                    // 内部，就会把锚点坐标当正文局部坐标画 —— 表现为封面飞行动画
-                    // 整段低 32dp、落位时向上跳，「下一首播放」跳水球与底栏形态
-                    // 交棒同理。只把 app 内容交给 Frame，浮层与锚点同空间才逐像素对齐。
-                    //
-                    // 透明 Material：这些浮层不在任何 Scaffold 内，其内部 InkWell 的
-                    // tapDown 取不到 Material 祖先会直接抛 "Null check operator used
-                    // on a null value"（Material.of，诊断日志 2026-10-16 09:40/09:55
-                    // 实证），点按被吞掉。根级挂一层 MaterialType.transparency 修复
-                    // 这一类崩溃：最近匹配规则下，页面内已有的 Material 完全不受影响。
-                    const Positioned.fill(
-                      child: Material(
-                        type: MaterialType.transparency,
-                        child: Stack(
-                          children: [
-                            DlnaCastingOverlay(),
-                            // 底栏形态交叉过渡浮层（一级常驻条 ↔ 二级悬浮胶囊）：挂在
-                            // Navigator 之上、`PlayerDragOverlay` **之前** —— 形变层 /
-                            // 封面层必须盖在它上面。只在飞行窗口渲染，静止时零成本。
-                            BottomBarMorphOverlay(),
-                            // 上滑拖拽跟手覆盖层（在 Navigator 之上，拖拽期间显示预览）
-                            PlayerDragOverlay(),
-                            // 封面连贯形变层：必须排在 PlayerDragOverlay **之后**，
-                            // 否则形变中的封面会被跟手预览页盖住。
-                            PlayerCoverMorphLayer(),
-                            // 歌单封面连贯过渡的 pane 路径飞行层（详情面板嵌套
-                            // Navigator 内的 push 没有 HeroController 观察者，框架
-                            // Hero 不飞，由该层自绘；根 Navigator 路径走框架 Hero）。
-                            PlaylistCoverFlightLayer(),
-                            // 「下一首播放」封面跳水动画层：与形变层同处设计像素空间，
-                            // 必须排在最末（球要画在最上面，越过形变层与歌单封面飞行层）。
-                            PlayNextFlightLayer(),
-                          ],
+                      // 顶层悬浮层组：**必须留在 WindowsWindowFrame 之外**。
+                      //
+                      // Frame 在 Windows 上是一条 32dp 标题栏 + `Expanded` 正文
+                      //（见 windows_window_frame.dart）。而探针（封面探针 / MiniPlayer /
+                      // 底栏）量到的矩形都在 App 级「设计像素锚点」空间（含标题栏，
+                      // 见 ui_density.dart 的 DisplayScaleReference）；浮层若挂在 Frame
+                      // 内部，就会把锚点坐标当正文局部坐标画 —— 表现为封面飞行动画
+                      // 整段低 32dp、落位时向上跳，「下一首播放」跳水球与底栏形态
+                      // 交棒同理。只把 app 内容交给 Frame，浮层与锚点同空间才逐像素对齐。
+                      //
+                      // 透明 Material：这些浮层不在任何 Scaffold 内，其内部 InkWell 的
+                      // tapDown 取不到 Material 祖先会直接抛 "Null check operator used
+                      // on a null value"（Material.of，诊断日志 2026-10-16 09:40/09:55
+                      // 实证），点按被吞掉。根级挂一层 MaterialType.transparency 修复
+                      // 这一类崩溃：最近匹配规则下，页面内已有的 Material 完全不受影响。
+                      const Positioned.fill(
+                        child: Material(
+                          type: MaterialType.transparency,
+                          child: Stack(
+                            children: [
+                              DlnaCastingOverlay(),
+                              // 底栏形态交叉过渡浮层（一级常驻条 ↔ 二级悬浮胶囊）：挂在
+                              // Navigator 之上、`PlayerDragOverlay` **之前** —— 形变层 /
+                              // 封面层必须盖在它上面。只在飞行窗口渲染，静止时零成本。
+                              BottomBarMorphOverlay(),
+                              // 上滑拖拽跟手覆盖层（在 Navigator 之上，拖拽期间显示预览）
+                              PlayerDragOverlay(),
+                              // 封面连贯形变层：必须排在 PlayerDragOverlay **之后**，
+                              // 否则形变中的封面会被跟手预览页盖住。
+                              PlayerCoverMorphLayer(),
+                              // 歌单封面连贯过渡的 pane 路径飞行层（详情面板嵌套
+                              // Navigator 内的 push 没有 HeroController 观察者，框架
+                              // Hero 不飞，由该层自绘；根 Navigator 路径走框架 Hero）。
+                              PlaylistCoverFlightLayer(),
+                              // 「下一首播放」封面跳水动画层：与形变层同处设计像素空间，
+                              // 必须排在最末（球要画在最上面，越过形变层与歌单封面飞行层）。
+                              PlayNextFlightLayer(),
+                            ],
+                          ),
                         ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),

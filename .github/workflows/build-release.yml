@@ -23,6 +23,16 @@ on:
         required: false
         type: string
         default: ''
+      prerelease:
+        description: '作为预发布（测试包）发布'
+        required: false
+        type: boolean
+        default: false
+      test_build:
+        description: '测试包：用原包名 com.md3music.md3music + 应用名「汽水音乐测试」，可与正式版并存'
+        required: false
+        type: boolean
+        default: false
   # 只手动触发，避免改代码时意外产出新版本。
 
 permissions:
@@ -123,11 +133,30 @@ jobs:
           echo "app=$app" >> "$GITHUB_OUTPUT"
           echo "BYD version: $app"
 
+      - name: Resolve package identity
+        id: ident
+        run: |
+          set -euo pipefail
+          if [[ "${{ inputs.test_build }}" == "true" ]]; then
+            echo "pkg=com.md3music.md3music" >> "$GITHUB_OUTPUT"
+            echo "label=汽水音乐测试" >> "$GITHUB_OUTPUT"
+            echo "prefix=MD3Music-TEST" >> "$GITHUB_OUTPUT"
+            echo "voice=不可用（原包名不在小迪白名单，测试包只验证界面与触摸）" >> "$GITHUB_OUTPUT"
+            sed -i 's#<string name="app_name">汽水音乐</string>#<string name="app_name">汽水音乐测试</string>#' \
+              android/app/src/main/res/values/strings.xml
+          else
+            echo "pkg=com.netease.cloudmusic.iot" >> "$GITHUB_OUTPUT"
+            echo "label=汽水音乐" >> "$GITHUB_OUTPUT"
+            echo "prefix=MD3Music-BYD" >> "$GITHUB_OUTPUT"
+            echo "voice=可用（小迪白名单包名）" >> "$GITHUB_OUTPUT"
+          fi
+          grep -n 'app_name' android/app/src/main/res/values/strings.xml
+
       - name: Build release APK
         run: |
           flutter build apk --release --flavor lite --split-per-abi \
             --target-platform android-arm64 \
-            --android-project-arg=md3ApplicationId=com.netease.cloudmusic.iot \
+            --android-project-arg=md3ApplicationId=${{ steps.ident.outputs.pkg }} \
             --android-project-arg=md3EnableImpeller=false \
             --dart-define=APP_VERSION="${{ steps.ver.outputs.app }}" \
             --obfuscate --split-debug-info=build/symbols/byd
@@ -143,19 +172,19 @@ jobs:
           label="$("$aapt2" dump badging "$src" | sed -n "s/^application-label:'\(.*\)'/\1/p")"
           echo "package=$pkg"
           echo "label=$label"
-          test "$pkg" = "com.netease.cloudmusic.iot"
-          test "$label" = "汽水音乐"
+          test "$pkg" = "${{ steps.ident.outputs.pkg }}"
+          test "$label" = "${{ steps.ident.outputs.label }}"
           # 打出实际签名指纹，便于确认用的是固定密钥而不是 CI 的随机 debug 密钥
           echo "signer: $("$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$src" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')"
-          dst="$apk_dir/MD3Music-BYD-${{ steps.ver.outputs.byd }}-arm64.apk"
+          dst="$apk_dir/${{ steps.ident.outputs.prefix }}-${{ steps.ver.outputs.byd }}-arm64.apk"
           mv "$src" "$dst"
           ls -lh "$apk_dir"/
 
       - name: Upload BYD APK
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: 汽水音乐-BYD车机-arm64
-          path: build/app/outputs/flutter-apk/MD3Music-BYD-*.apk
+          name: ${{ steps.ident.outputs.label }}-车机-arm64
+          path: build/app/outputs/flutter-apk/${{ steps.ident.outputs.prefix }}-*.apk
           if-no-files-found: error
           retention-days: 30
 
@@ -170,8 +199,9 @@ jobs:
 
             - **BYD 版本：** ${{ steps.ver.outputs.app }}
             - **官方基线版本：** ${{ steps.ver.outputs.official }}
-            - **包名：** `com.netease.cloudmusic.iot`（小迪第三方音乐白名单）
-            - **应用名：** 汽水音乐（小迪说「打开汽水音乐」即可拉起）
+            - **包名：** `${{ steps.ident.outputs.pkg }}`
+            - **应用名：** ${{ steps.ident.outputs.label }}
+            - **语音控制：** ${{ steps.ident.outputs.voice }}
             - **渲染引擎：** Skia（`md3EnableImpeller=false`，本车机 Impeller 触摸坐标错乱）
             - **分支：** `${{ github.ref_name }}`
             - **提交：** `${{ github.sha }}`
@@ -187,12 +217,13 @@ jobs:
             开「横屏隐藏状态栏」进入沉浸态时自动让位（那时 Dock 已被系统收起）。
 
             ### 下载
-            - `MD3Music-BYD-${{ steps.ver.outputs.byd }}-arm64.apk` — lite / release / arm64-v8a
+            - `${{ steps.ident.outputs.prefix }}-${{ steps.ver.outputs.byd }}-arm64.apk` — lite / release / arm64-v8a
 
             > 从 `byd-1.1` 及更早版本升级：那些包用的是 CI 随机调试签名，需先卸载一次再安装本版；
             > 从本版起签名已固定，后续版本可直接覆盖安装，登录与数据保留。
-          prerelease: false
+            测试包用原包名，与正式版并存。
+          prerelease: ${{ inputs.prerelease || false }}
           generate_release_notes: true
-          files: build/app/outputs/flutter-apk/MD3Music-BYD-*.apk
+          files: build/app/outputs/flutter-apk/${{ steps.ident.outputs.prefix }}-*.apk
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -1,0 +1,161 @@
+name: Build BYD Release APK
+
+# 比亚迪车机构建（正式版与测试版共用这一个 workflow）。
+# 分支约定：
+#   main        = 上游镜像，逐字节等于 zzyoxml/md3Music 的 rust-local-force
+#   byd-release = main + 车机适配（小迪语音 + 白名单包名 + 显示名），正式版从这里触发
+#   byd-test    = byd-release + 试验性改动，测试包从这里触发并勾选 prerelease
+# 包名 com.netease.cloudmusic.iot（小迪第三方音乐白名单），显示名「汽水音乐」。
+#
+# 关键：必须带 md3EnableImpeller=false（Skia）。Impeller 在本车机的 Android
+# 虚拟机环境（auto8676p1_64_bsp_vm）下触摸坐标映射错乱，表现为大部分按钮点不到。
+#
+# 版本规则：byd-X.Y (官方版本)
+# - X.Y 手动触发时可填 byd_version 覆盖；留空按构建次数自动 1.<run_number>。
+# - 括号内官方版本取自 pubspec.yaml。
+on:
+  workflow_dispatch:
+    inputs:
+      byd_version:
+        description: 'BYD 版本号（如 1.1）；留空则按构建次数自动 1.<run_number>'
+        required: false
+        type: string
+        default: ''
+  # 只手动触发，避免改代码时意外产出新版本。
+
+permissions:
+  contents: write
+
+concurrency:
+  group: byd-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-byd:
+    name: Build BYD APK (lite arm64)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK & NDK
+        uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3
+        with:
+          packages: platform-tools
+
+      - name: Install Android SDK packages
+        run: |
+          sdkmanager --install \
+            "cmdline-tools;latest" \
+            "platforms;android-36" \
+            "build-tools;36.0.0" \
+            "ndk;28.2.13676358" \
+            "cmake;3.22.1"
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Cache Gradle
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties') }}
+          restore-keys: |
+            gradle-${{ runner.os }}-
+
+      - name: Flutter pub get
+        run: flutter pub get
+
+      - name: Resolve BYD version
+        id: ver
+        run: |
+          set -euo pipefail
+          official="$(grep -m1 '^version:' pubspec.yaml | sed 's/^version:[[:space:]]*//' | cut -d+ -f1)"
+          override="${{ inputs.byd_version }}"
+          if [[ -n "$override" ]]; then
+            byd="$override"
+          else
+            byd="1.${{ github.run_number }}"
+          fi
+          app="byd-${byd} (${official})"
+          echo "byd=$byd" >> "$GITHUB_OUTPUT"
+          echo "official=$official" >> "$GITHUB_OUTPUT"
+          echo "app=$app" >> "$GITHUB_OUTPUT"
+          echo "BYD version: $app"
+
+      - name: Build release APK
+        run: |
+          flutter build apk --release --flavor lite --split-per-abi \
+            --target-platform android-arm64 \
+            --android-project-arg=md3ApplicationId=com.netease.cloudmusic.iot \
+            --android-project-arg=md3EnableImpeller=false \
+            --dart-define=APP_VERSION="${{ steps.ver.outputs.app }}" \
+            --obfuscate --split-debug-info=build/symbols/byd
+
+      - name: Verify and rename APK
+        run: |
+          set -euo pipefail
+          apk_dir="build/app/outputs/flutter-apk"
+          src="$apk_dir/app-arm64-v8a-lite-release.apk"
+          test -f "$src"
+          aapt2="$ANDROID_HOME/build-tools/36.0.0/aapt2"
+          pkg="$("$aapt2" dump badging "$src" | sed -n "s/^package: name='\([^']*\)'.*/\1/p")"
+          label="$("$aapt2" dump badging "$src" | sed -n "s/^application-label:'\(.*\)'/\1/p")"
+          echo "package=$pkg"
+          echo "label=$label"
+          test "$pkg" = "com.netease.cloudmusic.iot"
+          test "$label" = "汽水音乐"
+          dst="$apk_dir/MD3Music-BYD-${{ steps.ver.outputs.byd }}-arm64.apk"
+          mv "$src" "$dst"
+          ls -lh "$apk_dir"/
+
+      - name: Upload BYD APK
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: 汽水音乐-BYD车机-arm64
+          path: build/app/outputs/flutter-apk/MD3Music-BYD-*.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
+        with:
+          tag_name: byd-${{ steps.ver.outputs.byd }}
+          target_commitish: ${{ github.sha }}
+          name: BYD 车机版 ${{ steps.ver.outputs.app }}
+          body: |
+            ## 汽水音乐 · 比亚迪车机版
+
+            - **BYD 版本：** ${{ steps.ver.outputs.app }}
+            - **官方基线版本：** ${{ steps.ver.outputs.official }}
+            - **包名：** `com.netease.cloudmusic.iot`（小迪第三方音乐白名单）
+            - **应用名：** 汽水音乐（小迪说「打开汽水音乐」即可拉起）
+            - **渲染引擎：** Skia（`md3EnableImpeller=false`，本车机 Impeller 触摸坐标错乱）
+            - **分支：** `${{ github.ref_name }}`
+            - **提交：** `${{ github.sha }}`
+
+            基线为上游最新提交，**界面零改动**（不包含任何 Dock 避让 / 布局调整代码），
+            仅叠加小迪语音协议（点歌、播放/暂停、上一首/下一首、打开应用、状态上报）。
+
+            ### 下载
+            - `MD3Music-BYD-${{ steps.ver.outputs.byd }}-arm64.apk` — lite / release / arm64-v8a
+
+            安装前请先卸载同包名的旧版（数据不迁移）。
+          prerelease: false
+          generate_release_notes: true
+          files: build/app/outputs/flutter-apk/MD3Music-BYD-*.apk
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

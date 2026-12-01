@@ -900,7 +900,10 @@ class _AppViewState extends State<_AppView> {
     final predictiveBack = kPredictiveBackEnabled.value;
 
     return MaterialApp(
-      title: 'MD3Music',
+      // BYD 车机分支：任务描述（最近任务卡片）与小迪「打开 X」的应用名对齐。
+      // `Title` 会走 SystemChrome.setApplicationSwitcherDescription，
+      // 只改显示名，不涉及任何布局。
+      title: '汽水音乐',
       debugShowCheckedModeBanner: false,
       // prism（液态玻璃）组件自带文案（搜索框 / 上下文菜单等）必须能取到
       // UiLocalizations，否则会 assert。Material / Widgets 默认本地化由

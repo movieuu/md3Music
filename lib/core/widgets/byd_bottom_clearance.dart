@@ -54,6 +54,17 @@ class BydBottomClearance extends StatelessWidget {
 
   final Widget child;
 
+  /// 当前注入的避让高度（逻辑像素），0 = 未启用 / 沉浸态 / 非安卓。
+  ///
+  /// 为什么需要这个静态量：抬 `MediaQuery.padding` 只对**底锚定**的布局有效
+  /// （Scaffold 底栏槽位、`SafeArea`、首页迷你播放条）。播放页左栏是
+  /// 「`Align(center)` + 自适应高度的 Column」——**垂直居中、不锚底**，
+  /// 加 padding 只会让居中盒变矮，内容不会整体上移到位。那里只能读这个值，
+  /// 自己给左栏加一段底部留白（见 `full_player*.dart` 的 `_buildLandscapeLayout`）。
+  ///
+  /// 由 [build] 在每次构建时刷新：父先构建、子后构建，子读到的一定是本帧的值。
+  static double activeClearance = 0;
+
   /// 沉浸态来源：这三个为 true 时车机 Dock 已被系统收起，不再需要净空。
   ///
   /// 用 `Listenable.merge` 而不是 `context.watch`：它们是全局
@@ -69,7 +80,9 @@ class BydBottomClearance extends StatelessWidget {
       listenable: _immersive,
       builder: (BuildContext context, Widget? _) {
         final clearance = context.watch<CarModeProvider>().dockClearanceDp;
-        if (!_applies(clearance)) return child;
+        // 供「居中布局」自行消费（见 activeClearance 注释）。
+        activeClearance = _applies(clearance) ? clearance : 0;
+        if (activeClearance <= 0) return child;
 
         final mq = MediaQuery.of(context);
         final bottom = math.max(mq.padding.bottom, clearance);

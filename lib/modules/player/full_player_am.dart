@@ -14,6 +14,7 @@ import 'package:m3e_core/m3e_core.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/widgets/byd_bottom_clearance.dart';
 import '../../core/build_flags.dart';
 import '../../core/fx/waves/wave_reveal.dart';
 import '../../core/platform_capabilities.dart';
@@ -3193,6 +3194,9 @@ class _AmStyleFullPlayerState extends State<AmStyleFullPlayer>
   ) {
     // 横屏/竖屏 edgeToEdge 模式：底部需要额外 padding 避免被导航栏遮挡
     final bottomPadding = MediaQuery.of(context).viewPadding.bottom + 8;
+    // 左栏（封面/曲名/进度尺/传输行）是垂直居中、不锚底的：抬 MediaQuery 只会
+    // 让居中盒变矮，内容不会整体上移。这里单独读车机 Dock 避让值补进左栏底部。
+    final dockInset = BydBottomClearance.activeClearance;
 
     // 挖孔对称补偿：SafeArea 默认左吃左、右吃右，挖孔只在一侧时左右起点不齐。
     // 这里取左右安全区较大者统一加在两侧（异常值在 cutoutSymmetricInset 内钳制），
@@ -3266,9 +3270,11 @@ class _AmStyleFullPlayerState extends State<AmStyleFullPlayer>
                       // 纵向居中令上下留白相等。
                       final g = gutter;
                       return Padding(
-                        padding: EdgeInsets.symmetric(
-                          horizontal: gutter,
-                          vertical: gutter,
+                        padding: EdgeInsets.only(
+                          left: gutter,
+                          right: gutter,
+                          top: gutter,
+                          bottom: gutter + dockInset,
                         ),
                         child: AnimatedBuilder(
                           // Zen 淡出途中逐帧重算封面边长：曲名 / 尺 / 播放键被
@@ -3593,6 +3599,9 @@ class _AmStyleFullPlayerState extends State<AmStyleFullPlayer>
   ) {
     // 横屏/竖屏 edgeToEdge 模式：底部需要额外 padding 避免被导航栏遮挡
     final bottomPadding = MediaQuery.of(context).viewPadding.bottom + 8;
+    // 左栏（封面/曲名/进度尺/传输行）是垂直居中、不锚底的：抬 MediaQuery 只会
+    // 让居中盒变矮，内容不会整体上移。这里单独读车机 Dock 避让值补进左栏底部。
+    final dockInset = BydBottomClearance.activeClearance;
 
     // 挖孔对称补偿：SafeArea 默认左吃左、右吃右，挖孔只在一侧时左右起点不齐。
     // 这里取左右安全区较大者统一加在两侧（异常值在 cutoutSymmetricInset 内钳制），
@@ -3661,9 +3670,11 @@ class _AmStyleFullPlayerState extends State<AmStyleFullPlayer>
                       // 纵向居中令上下留白相等。
                       final g = gutter;
                       return Padding(
-                        padding: EdgeInsets.symmetric(
-                          horizontal: gutter,
-                          vertical: gutter,
+                        padding: EdgeInsets.only(
+                          left: gutter,
+                          right: gutter,
+                          top: gutter,
+                          bottom: gutter + dockInset,
                         ),
                         child: AnimatedBuilder(
                           // 与本页横屏形态同一条口径：chrome 按 Zen 进度折算。

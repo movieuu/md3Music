@@ -13,6 +13,7 @@ import 'package:m3e_core/m3e_core.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/widgets/byd_bottom_clearance.dart';
 import '../../core/build_flags.dart';
 import '../../core/fx/waves/wave_reveal.dart';
 import '../../core/platform_capabilities.dart';
@@ -2588,6 +2589,9 @@ class _FullPlayerState extends State<FullPlayer>
   ) {
     // 横屏/竖屏 edgeToEdge 模式：底部需要额外 padding 避免被导航栏遮挡
     final bottomPadding = MediaQuery.of(context).viewPadding.bottom + 8;
+    // 左栏（封面/曲名/进度尺/传输行）是垂直居中、不锚底的：抬 MediaQuery 只会
+    // 让居中盒变矮，内容不会整体上移。这里单独读车机 Dock 避让值补进左栏底部。
+    final dockInset = BydBottomClearance.activeClearance;
     // 横屏 + 写真背景开启时，写真已铺满全屏作为背景，隐藏左侧封面避免视觉重复。
     // 关闭写真背景或 Zen 模式时恢复显示封面。
     // 写真实际无图时（_photoBgHasImages=false）也恢复显示封面，避免封面消失。
@@ -2671,9 +2675,11 @@ class _FullPlayerState extends State<FullPlayer>
                       // 实测 800×360 上 147 / 120 / 164 三种宽度并存，边缘对不齐）。
                       // 纵向居中令上下留白相等。
                       return Padding(
-                        padding: EdgeInsets.symmetric(
-                          horizontal: gutter,
-                          vertical: gutter,
+                        padding: EdgeInsets.only(
+                          left: gutter,
+                          right: gutter,
+                          top: gutter,
+                          bottom: gutter + dockInset,
                         ),
                         child: AnimatedBuilder(
                           // Zen 淡出途中逐帧重算封面边长（见下方 chrome 的折算）。
@@ -2998,6 +3004,9 @@ class _FullPlayerState extends State<FullPlayer>
   ) {
     // 横屏/竖屏 edgeToEdge 模式：底部需要额外 padding 避免被导航栏遮挡
     final bottomPadding = MediaQuery.of(context).viewPadding.bottom + 8;
+    // 左栏（封面/曲名/进度尺/传输行）是垂直居中、不锚底的：抬 MediaQuery 只会
+    // 让居中盒变矮，内容不会整体上移。这里单独读车机 Dock 避让值补进左栏底部。
+    final dockInset = BydBottomClearance.activeClearance;
     // 横屏 + 写真背景开启时，写真已铺满全屏作为背景，隐藏左侧封面避免视觉重复。
     // 关闭写真背景或 Zen 模式时恢复显示封面。
     // 写真实际无图时（_photoBgHasImages=false）也恢复显示封面，避免封面消失。
@@ -3075,9 +3084,11 @@ class _FullPlayerState extends State<FullPlayer>
                       // **水平居中**于左栏：内衬按栏宽取比例，四件贴同一条左右边线
                       // （口径与 _buildLandscapeLayout 完全一致）。
                       return Padding(
-                        padding: EdgeInsets.symmetric(
-                          horizontal: gutter,
-                          vertical: gutter,
+                        padding: EdgeInsets.only(
+                          left: gutter,
+                          right: gutter,
+                          top: gutter,
+                          bottom: gutter + dockInset,
                         ),
                         child: AnimatedBuilder(
                           // 与 _buildLandscapeLayout 同一条口径：chrome 按 Zen 进度折算，

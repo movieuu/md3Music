@@ -164,6 +164,8 @@ android {
                 keyPassword = keystoreProperties.getProperty("keyPassword")
                 storeFile = file(keystoreProperties.getProperty("storeFile"))
                 storePassword = keystoreProperties.getProperty("storePassword")
+                // 固定签名密钥由 openssl 生成为 PKCS12；不显式声明会按 JKS 解析而失败。
+                storeType = keystoreProperties.getProperty("storeType") ?: "PKCS12"
             }
         }
     }

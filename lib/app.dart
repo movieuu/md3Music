@@ -2179,6 +2179,14 @@ class _MainLayoutState extends State<_MainLayout>
     // 载入前默认 false（常规响应式布局），载入/切换后触发整棵子树重建。
     kDesktopModeEnabled.addListener(_onDesktopModeChanged);
     unawaited(_loadDesktopModeEnabled());
+    // 桌面图标：把持久化的「旧版图标」偏好回放到 activity-alias。
+    //
+    // 为什么需要启动时回放：manifest 里两个 alias 的 enabled 是**编译期固定**的
+    // （BYD 分支默认旧版图标），而老用户安装时的默认是「新版图标」且偏好可能是
+    // 空值。只改代码默认值不会让已装设备的图标跟着变，开关却会显示「已开启」，
+    // 形成「开关说旧图标、桌面还是新图标」的不一致。此处幂等回放一次即可对齐
+    // （原生实现只是两次 setComponentEnabledSetting，同值调用无副作用）。
+    unawaited(_syncLauncherIcon());
     // 桌面键鼠的「返回 / 前进」出口（Esc、Alt+←/→、鼠标侧键）：本 State 是唯一
     // 同时握着两个壳层句柄与 tab 状态的地方，全局键位层经 DesktopInputRouter
     // 问到这里（注册/注销成对，identical 校验避免新旧实例互相覆盖）。
@@ -2321,6 +2329,24 @@ class _MainLayoutState extends State<_MainLayout>
     // 仅在与当前值不同时赋值，避免无谓通知；赋值会触发 _onDesktopModeChanged。
     if (kDesktopModeEnabled.value != enabled) {
       kDesktopModeEnabled.value = enabled;
+    }
+  }
+
+  /// 把持久化的「还原旧版本 App 图标」偏好回放到 Android activity-alias。
+  ///
+  /// 仅 Android 有意义（Windows / TV 无此通道，缺失插件时静默忽略）。
+  /// 幂等：与当前 alias 状态相同时原生两次 `setComponentEnabledSetting`
+  /// 不产生可见变化，故每次冷启动调用是安全的。
+  Future<void> _syncLauncherIcon() async {
+    if (!Platform.isAndroid) return;
+    try {
+      final useLegacy = await SettingsRepository().getLegacyAppIconEnabled();
+      if (!mounted) return;
+      await const MethodChannel(
+        'com.md3music.md3music/app_icon',
+      ).invokeMethod<void>('setLegacyIcon', useLegacy);
+    } catch (_) {
+      // 图标切换失败不影响启动；用户可在设置页重试（那里有错误提示）。
     }
   }
 

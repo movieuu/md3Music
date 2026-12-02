@@ -432,7 +432,7 @@ class SettingsRepository {
 
   Future<bool> getHideNavBarOnSecondaryPages() async {
     final prefs = await SharedPreferences.getInstance();
-    return prefs.getBool(hideNavBarOnSecondaryPreferenceKey) ?? true;
+    return prefs.getBool(hideNavBarOnSecondaryPreferenceKey) ?? false;
   }
 
   Future<void> setHideNavBarOnSecondaryPages(bool enabled) async {
@@ -585,7 +585,7 @@ class SettingsRepository {
   /// 新版本提醒开关（默认开启）。关闭后启动时不再查询 Release。
   Future<bool> getUpdateReminderEnabled() async {
     final prefs = await SharedPreferences.getInstance();
-    return prefs.getBool(_keyUpdateReminderEnabled) ?? true;
+    return prefs.getBool(_keyUpdateReminderEnabled) ?? false;
   }
 
   Future<void> setUpdateReminderEnabled(bool enabled) async {
@@ -596,7 +596,7 @@ class SettingsRepository {
   /// 是否还原旧版 Android 桌面图标。未设置时沿用当前图标。
   Future<bool> getLegacyAppIconEnabled() async {
     final prefs = await SharedPreferences.getInstance();
-    return prefs.getBool(_keyLegacyAppIconEnabled) ?? false;
+    return prefs.getBool(_keyLegacyAppIconEnabled) ?? true;
   }
 
   Future<void> setLegacyAppIconEnabled(bool enabled) async {
@@ -1739,7 +1739,7 @@ class SettingsRepository {
   /// 横屏/宽屏左右分栏是否对称（1:1）。未设置时默认开启。
   Future<bool> getSymmetricWidePane() async {
     final prefs = await SharedPreferences.getInstance();
-    return prefs.getBool(symmetricWidePanePreferenceKey) ?? true;
+    return prefs.getBool(symmetricWidePanePreferenceKey) ?? false;
   }
 
   Future<void> setSymmetricWidePane(bool value) async {
@@ -1798,7 +1798,7 @@ class SettingsRepository {
   /// 竖屏顶栏尾部是否收缩成图标胶囊。未设置时默认开启。
   Future<bool> getTopBarPillCollapse() async {
     final prefs = await SharedPreferences.getInstance();
-    return prefs.getBool(topBarPillCollapsePreferenceKey) ?? true;
+    return prefs.getBool(topBarPillCollapsePreferenceKey) ?? false;
   }
 
   Future<void> setTopBarPillCollapse(bool value) async {
@@ -1816,7 +1816,7 @@ class SettingsRepository {
   /// 竖屏页签条是否以圆点形式上顶栏。未设置时默认关闭（底部 icon 形态）。
   Future<bool> getTopBarTabDots() async {
     final prefs = await SharedPreferences.getInstance();
-    return prefs.getBool(topBarTabDotsPreferenceKey) ?? false;
+    return prefs.getBool(topBarTabDotsPreferenceKey) ?? true;
   }
 
   Future<void> setTopBarTabDots(bool value) async {
@@ -2282,7 +2282,7 @@ class SettingsRepository {
   /// 长按封面进入/退出 Zen 模式开关，默认开启。
   Future<bool> getZenCoverLongPress() async {
     final prefs = await SharedPreferences.getInstance();
-    return prefs.getBool(_keyZenCoverLongPress) ?? true;
+    return prefs.getBool(_keyZenCoverLongPress) ?? false;
   }
 
   Future<void> setZenCoverLongPress(bool value) async {

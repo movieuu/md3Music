@@ -140,7 +140,33 @@ bool isPadLayout(BuildContext context) {
 /// 用全局 [ValueNotifier] 而非 Provider：因 [isDesktopLayout] 也会在返回键回调等
 /// 非 build 上下文里被调用（`context.watch` 会抛异常），值型订阅更安全；顶层
 /// `_MainLayout` 监听它触发整棵子树重建（与 `kCoverFlowImmersive` 同模式）。
-final ValueNotifier<bool> kDesktopModeEnabled = ValueNotifier<bool>(false);
+/// 车机定制：**桌面布局永久锁死关闭**。
+///
+/// 桌面外壳（`DesktopShell` 双栏 + 顶部工具栏）在车机上会把底部常驻播放条
+/// 压到系统 Dock 之下，且该层叠关系无法从 Flutter 侧修正（2026-12-02 结论）。
+/// 因此 BYD 分支把它从「可选项」降级为「不存在」：
+/// 1. 设置页不再渲染「桌面布局 / 启用双栏布局」两个开关（隐藏）；
+/// 2. 本开关置 true，[kDesktopModeEnabled] 的 setter 忽略任何写入，
+///    即便旧版本持久化过 `desktop_mode_enabled=true`，冷启动后也恒为 false
+///    （锁死）。
+///
+/// 改回上游行为只需把本常量置 false —— 开关仍隐藏，但持久化值恢复生效。
+const bool kBydDesktopModeLockedOff = true;
+
+/// 锁死版 [kDesktopModeEnabled]：写入被忽略，恒为 false。
+///
+/// 用 setter 覆盖而不是在各处 seed 点加判断，是为了让「唯一真值」真正唯一：
+/// `main.dart` / `app.dart` / 设置页 / Windows 运行时四条播种路径都不必改。
+class _LockedOffDesktopMode extends ValueNotifier<bool> {
+  _LockedOffDesktopMode() : super(false);
+
+  @override
+  set value(bool newValue) {
+    super.value = kBydDesktopModeLockedOff ? false : newValue;
+  }
+}
+
+final ValueNotifier<bool> kDesktopModeEnabled = _LockedOffDesktopMode();
 
 /// 内容双栏（master-detail）开关；关闭不影响侧栏导航。历史名
 /// [kWindowsTwoPaneEnabled] 保留：开关现已三端通用（设置页「启用双栏布局」），

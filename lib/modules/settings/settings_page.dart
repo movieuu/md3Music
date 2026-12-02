@@ -302,7 +302,7 @@ class _SettingsPageState extends State<SettingsPage>
   bool _dynamicAlbumCover = true;
   bool _dynamicAlbumCoverOnMobile = false;
   // 全屏播放器横屏自动隐藏系统栏开关（默认开启）
-  bool _landscapeImmersiveEnabled = true;
+  bool _landscapeImmersiveEnabled = false;
   // 宽屏（横屏/平板）播放详情页「横屏控制面板独立页」开关（默认关闭 = 常驻控制带）
   bool _landscapeDetachedControls = false;
   // 宽屏播放详情页「横屏左右对称分栏」开关（默认开启 = 左右栏 1:1；关闭 = 4:6）
@@ -331,7 +331,7 @@ class _SettingsPageState extends State<SettingsPage>
   bool _topBarPillCollapse = false;
   // 页签圆点位置开关（默认关闭）：关闭 = 圆点留在底部页签条（原形态），
   // 开启 = 竖屏顶栏中央那排圆点。只影响竖屏，宽屏圆点恒在右栏底部。
-  bool _topBarTabDots = true;
+  bool _topBarTabDots = false;
   // 音质降级提示开关（默认关闭）：所选音质不可用自动降级时弹出提示
   bool _showQualityDowngradeToast = false;
   // 「音频播放失败时尝试 MV 音频」开关（默认关闭）：普通音频获取/解码失败后，
@@ -3870,10 +3870,36 @@ class _SettingsPageState extends State<SettingsPage>
             },
           ),
         ),
-        // ⑤⑥ 桌面布局 / 双栏布局：**BYD 分支整组隐藏**（见
-        // `kBydDesktopModeLockedOff`）。桌面外壳在车机上会让底部常驻播放条
-        // 落进系统 Dock 之下且无法从 Flutter 侧修正，故直接不给入口；
-        // 双栏布局依附桌面外壳，同样失效，一并隐藏避免「锁了却还能点」的困惑。
+        // ⑤ 桌面布局：**BYD 分支整组隐藏**（见 `kBydDesktopModeLockedOff`）。
+        // 桌面外壳在车机上会让底部常驻播放条落进系统 Dock 之下且无法从
+        // Flutter 侧修正，故直接不给入口（开关本身也被锁死为关）。
+        // ⑥ 双栏布局：与桌面布局**互相独立**（消费方是 ResponsiveShell 的
+        // Tab 主体，见 adaptive_navigator.dart 的 `_geometry`），桌面布局锁死
+        // 不影响它，故保留可配。默认开（main.dart 对非 Windows 播种 true）。
+        _buildGroupLabel('宽屏布局', colorScheme),
+        // search: 双栏 单栏 分栏 左右各半 50% 布局
+        // TV 构建置灰恒开：main.dart 播种强制 true，notifier 读数恒为开；
+        // 不写持久化也不写 notifier（同悬浮迷你播放器的 TV 门控模式），
+        // 切回手机版不丢用户设置。TV 宽屏（≥812dp）焦点体系以双栏为前提
+        // （单栏 DesktopTwoPane 下焦点无法进入列表），不允许关闭；更窄的
+        // 视口由壳层自动绕过双栏走中央栈整屏详情（焦点可用），见
+        // ResponsiveShell._buildTab。
+        ValueListenableBuilder<bool>(
+          valueListenable: kWindowsTwoPaneEnabled,
+          builder: (context, enabled, _) => AppSwitchTile(
+            title: const Text('启用双栏布局'),
+            subtitle: kTvBuild
+                ? const Text('宽窗口下左右各占 50%；TV 宽屏恒为双栏，不可关闭')
+                : const Text('宽窗口下左右各占 50%；关闭后使用单栏内容'),
+            value: enabled,
+            onChanged: kTvBuild
+                ? null
+                : (value) async {
+                    await _settingsRepository.setWindowsTwoPaneEnabled(value);
+                    kWindowsTwoPaneEnabled.value = value;
+                  },
+          ),
+        ),
         _buildGroupLabel('悬浮播放器', colorScheme),
         // 总开关 value 直读全局判定源 kSecondaryPlayerEnabled（唯一真值，取代旧的
         // 本页本地字段双份真值）；局部 ValueListenableBuilder 订阅，不新增 setState 源。

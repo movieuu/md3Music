@@ -1816,7 +1816,7 @@ class SettingsRepository {
   /// 竖屏页签条是否以圆点形式上顶栏。未设置时默认关闭（底部 icon 形态）。
   Future<bool> getTopBarTabDots() async {
     final prefs = await SharedPreferences.getInstance();
-    return prefs.getBool(topBarTabDotsPreferenceKey) ?? true;
+    return prefs.getBool(topBarTabDotsPreferenceKey) ?? false;
   }
 
   Future<void> setTopBarTabDots(bool value) async {
@@ -2294,7 +2294,7 @@ class SettingsRepository {
   /// 全屏播放器横屏自动沉浸（隐藏状态栏/导航栏）开关，默认开启。
   Future<bool> getLandscapeImmersiveEnabled() async {
     final prefs = await SharedPreferences.getInstance();
-    return prefs.getBool(_keyLandscapeImmersive) ?? true;
+    return prefs.getBool(_keyLandscapeImmersive) ?? false;
   }
 
   Future<void> setLandscapeImmersiveEnabled(bool value) async {

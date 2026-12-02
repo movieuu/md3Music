@@ -1634,7 +1634,7 @@ class _SettingsPageState extends State<SettingsPage>
         SettingsSubpage(
           title: '导航与布局',
           icon: Icons.dashboard_outlined,
-          description: '底部导航栏标签、桌面布局与悬浮播放条',
+          description: '底部导航栏标签、宽屏双栏与悬浮播放条',
           builder: _buildShellLayoutSubpage,
         ),
         SettingsSubpage(

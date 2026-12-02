@@ -57,7 +57,7 @@ class ShellLayoutPreview extends StatelessWidget {
           ? '双栏已开启 · 左右各占 50%'
           : '双栏已关闭 · 当前页面单栏显示',
       footnote: windowsTwoPaneEnabled == null
-          ? '桌面布局与悬浮播放条的形态切换即时生效'
+          ? '布局与悬浮播放条的形态切换即时生效'
           : '上方“启用双栏布局”开关变化会在此处即时预览',
       height: 200,
       background: colorScheme.surfaceContainerHighest,

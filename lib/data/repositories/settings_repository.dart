@@ -161,7 +161,8 @@ class SettingsRepository {
   // 伴唱伴奏来源（'online' = 在线伴奏 / 'on_device' = 端侧分离；默认在线）
   static const String _keyAccompanySource = 'settings_accompany_source';
 
-  /// 新版本提醒开关：启动时检查 GitHub Release，发现新版本 toast 提醒。默认开启。
+  /// 新版本提醒开关的存储键（BYD 分支已停用：读取恒返回 false，见
+  /// [getUpdateReminderEnabled]；写入接口保留只为兼容旧调用方）。
   static const String _keyUpdateReminderEnabled =
       'settings_update_reminder_enabled';
 
@@ -602,10 +603,19 @@ class SettingsRepository {
     await prefs.setBool(_keyAutoPlay, autoPlay);
   }
 
+<<<<<<< HEAD
   /// 新版本提醒开关（BYD 默认关闭）。关闭后启动时不再查询 Release。
+=======
+  /// 新版本提醒开关。
+  ///
+  /// BYD 分支：恒返回 false —— 关于页已把「新版本提醒 / 更新最新版本」整块移除，
+  /// 更新检查接口又指向上游仓库（版本号与包名都对不上），必须彻底停掉。
+  /// 这里恒关而不是只改默认值，是因为老设备 SharedPreferences 里可能存过 true，
+  /// 只改默认值不会生效，启动检查仍会跑并弹出误导性提示。
+  /// 恢复上游行为时把本方法改回读 `_keyUpdateReminderEnabled`。
+>>>>>>> 0eae5298 (关于页：彻底移除「新版本提醒」与「更新最新版本」)
   Future<bool> getUpdateReminderEnabled() async {
-    final prefs = await SharedPreferences.getInstance();
-    return prefs.getBool(_keyUpdateReminderEnabled) ?? false;
+    return false;
   }
 
   Future<void> setUpdateReminderEnabled(bool enabled) async {

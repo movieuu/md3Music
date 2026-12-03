@@ -11,8 +11,6 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:url_launcher/url_launcher.dart';
-import '../update/release_version.dart';
 import '../update/update_web_links.dart';
 import '../../core/services/usb_audio_service.dart';
 import '../../core/services/accompany/accompany_source.dart';
@@ -112,8 +110,6 @@ import '../../core/layout/adaptive_navigator.dart' show DetailEmptyState;
 import 'home_tab_manager.dart';
 import 'mcp_agent_section.dart';
 import 'settings_search_index.g.dart';
-import '../update/windows_update_dialog.dart';
-import '../update/windows_update_service.dart';
 
 /// CI compile-time version injection via --dart-define=APP_VERSION=X
 /// Fallback display when runtime PackageInfo read fails.
@@ -121,13 +117,6 @@ const String kBuildAppVersion = String.fromEnvironment(
   'APP_VERSION',
   defaultValue: '4.0.0',
 );
-
-/// BYD 分支的发布页地址：关于页「更新最新版本」与手动检查更新的落点。
-///
-/// 指向本仓库（`movieuu/md3Music`）的 Releases，而非上游 `zzyoxml/md3Music`：
-/// 车机版是独立发布的，用户点进来要看到能装的 APK，不能把人送去上游下载
-/// 一个包名 / 签名都不一样的通用版。
-const String kBydReleasesUrl = 'https://github.com/movieuu/md3Music/releases';
 
 /// BYD 分支：隐藏设置里的「桌面快捷方式」整页（见 `_buildCategories`）。
 ///
@@ -236,17 +225,12 @@ class _SettingsPageState extends State<SettingsPage>
   bool _uploadListeningDuration = true;
   // 「听歌统计记录」开关（默认开启：本地听歌统计入库，与云端链路无关）
   bool _listenStatsRecordingEnabled = true;
-  // 新版本提醒开关（默认开启，关闭后启动时不再查询 GitHub Release）
-  bool _updateReminderEnabled = false;
   // 还原旧版桌面图标（默认沿用当前图标，仅 Android 提供）
   bool _legacyAppIconEnabled = true;
-  // 上次已提醒的新版本号（形如 5.6.5，空串=无）。用于「更新最新版本」副标题提示。
-  String _pendingUpdateVersion = '';
   // 本地 API 服务器重启中（在线音乐区块显示加载态）
   bool _isRestarting = false;
   // 诊断日志导出进行中（关于区块显示加载态，防重复点击）
   bool _isExportingLogs = false;
-  bool _isCheckingWindowsUpdate = false;
   bool _isResettingSettings = false;
   bool _useDynamicColor = false;
   // 封面动态取色开关（与系统主题色独立、可叠加；开启时封面优先）
@@ -1006,12 +990,8 @@ class _SettingsPageState extends State<SettingsPage>
     await _settingsRepository.getSongDanmakuEnabled();
     final amLandscapeEdgeFade = await _settingsRepository
         .getAmLandscapeEdgeFade();
-    final updateReminderEnabled = await _settingsRepository
-        .getUpdateReminderEnabled();
     final legacyAppIconEnabled = await _settingsRepository
         .getLegacyAppIconEnabled();
-    final pendingUpdateVersion = await _settingsRepository
-        .getUpdateLastNotifiedVersion();
     final desktopModeEnabled = await _settingsRepository
         .getDesktopModeEnabled();
     final predictiveBackEnabled = await _settingsRepository
@@ -1045,9 +1025,7 @@ class _SettingsPageState extends State<SettingsPage>
       _autoReceiveVip = autoReceiveVip;
       _uploadListeningDuration = uploadListeningDuration;
       _listenStatsRecordingEnabled = listenStatsRecordingEnabled;
-      _updateReminderEnabled = updateReminderEnabled;
       _legacyAppIconEnabled = legacyAppIconEnabled;
-      _pendingUpdateVersion = pendingUpdateVersion;
       // 桌面布局改为直读全局判定源，这里同步全局值而非本地字段。
       // 写全局源而不是仅记日志：app.dart 的启动同步可能尚未跑到
       // （或被其它入口抢先写过），本页读到持久化值时顺手校正一次，
@@ -1208,15 +1186,6 @@ class _SettingsPageState extends State<SettingsPage>
       case AudioFocusInterruptionMode.duckAndRestore:
         return '中断时降低音量，结束后恢复原音量';
     }
-  }
-
-  /// 新版本提醒开关：写入后下次启动生效（本次运行已排期的检查不撤销）。
-  Future<void> _setUpdateReminderEnabled(bool value) async {
-    AppHaptics.lightImpact(HapticCategory.control);
-    setState(() {
-      _updateReminderEnabled = value;
-    });
-    await _settingsRepository.setUpdateReminderEnabled(value);
   }
 
   /// 通过 Android activity-alias 切换桌面图标；失败时保持开关原值。
@@ -7821,37 +7790,18 @@ class _SettingsPageState extends State<SettingsPage>
 
   /// 关于 section：版本（含构建期渲染引擎）→ 帮助 → 法律与许可。
   Widget _buildAboutSection(ColorScheme colorScheme) {
-    // _pendingUpdateVersion 存的是「上次提醒过的版本号」，是历史记录而非实时状态：
-    // 升级到更高版本后该值不会被清空，直接展示会一直谎报旧版本（如已装 6.3.0
-    // 却提示有 6.1.0 可用）。故展示前与当前版本比对，不比当前新即视为无更新。
-    final currentVersion = _appVersion.isEmpty ? kBuildAppVersion : _appVersion;
-    final pendingVersion = isNewerRelease(_pendingUpdateVersion, currentVersion)
-        ? _pendingUpdateVersion
-        : '';
+    // BYD 分支：更新检查整块移除（「新版本提醒」「更新最新版本」两项不再渲染）。
+    // 更新接口指向上游仓库，提示的版本号与包名都对不上，留着只会误导。
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // ① 版本：先看当前版本，再去更新
+        // ① 版本
         _buildGroupLabel('版本', colorScheme, first: true),
-        // search: 版本 检查更新
+        // search: 版本
         ListTile(
           title: const Text('应用版本'),
           subtitle: Text(_aboutVersionText()),
           leading: const Icon(Icons.info_outline),
-        ),
-        // search: 更新 新版本 升级 upgrade 提醒
-        AppSwitchTile(
-          title: const Text('新版本提醒'),
-          subtitle: Text(
-            Platform.isWindows
-                ? '启动时检查并展示更新说明，可下载更新包后重启安装'
-                : '启动时检查 GitHub 发布的新版本，发现后提示一次',
-          ),
-          value: _updateReminderEnabled,
-          onChanged: (value) {
-            // ignore: discarded_futures
-            _setUpdateReminderEnabled(value);
-          },
         ),
         if (Platform.isAndroid) ...[
           // search: 图标 旧版 桌面图标 恢复
@@ -7865,35 +7815,6 @@ class _SettingsPageState extends State<SettingsPage>
             },
           ),
         ],
-        // search: 更新
-        ListTile(
-          title: const Text('更新最新版本'),
-          subtitle: Text(
-            Platform.isWindows
-                ? (_isCheckingWindowsUpdate
-                      ? '正在检查 GitHub Release…'
-                      : (pendingVersion.isEmpty
-                            ? '检查并下载 Windows 更新'
-                            : '有新版 v$pendingVersion 可用，点击更新'))
-                : pendingVersion.isEmpty
-                ? kBydReleasesUrl
-                : '有新版 v$pendingVersion 可用，点击前往下载',
-          ),
-          leading: const Icon(Icons.system_update_outlined),
-          trailing: Platform.isWindows
-              ? (_isCheckingWindowsUpdate
-                    ? const SizedBox.square(
-                        dimension: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Icon(Icons.refresh, size: 18))
-              : const Icon(Icons.open_in_new, size: 18),
-          onTap: _isCheckingWindowsUpdate
-              ? null
-              : (Platform.isWindows
-                    ? _checkWindowsUpdateManually
-                    : _openReleasesUrl),
-        ),
         // search: 官网 官方网站 主页 网站
         ListTile(
           title: const Text('官网'),
@@ -8027,39 +7948,6 @@ class _SettingsPageState extends State<SettingsPage>
         ),
       ],
     );
-  }
-
-  Future<void> _openReleasesUrl() async {
-    const url = kBydReleasesUrl;
-    final uri = Uri.parse(url);
-    if (await canLaunchUrl(uri)) {
-      await launchUrl(uri, mode: LaunchMode.externalApplication);
-    }
-  }
-
-  Future<void> _checkWindowsUpdateManually() async {
-    if (_isCheckingWindowsUpdate) return;
-    setState(() => _isCheckingWindowsUpdate = true);
-    try {
-      final release = await WindowsUpdateService.instance.checkForUpdate(
-        manual: true,
-      );
-      if (!mounted) return;
-      if (release == null) {
-        showToast('当前已是最新版本，或暂时无法连接发布服务器', long: true);
-        return;
-      }
-      await showWindowsUpdateDialog(
-        context,
-        release,
-        onExitForUpdate: finishWindowsAppExit,
-      );
-      if (mounted) {
-        setState(() => _pendingUpdateVersion = release.version);
-      }
-    } finally {
-      if (mounted) setState(() => _isCheckingWindowsUpdate = false);
-    }
   }
 
   /// 导出诊断日志：Android 走系统分享面板；Windows 便携版直接保存到「下载」目录。

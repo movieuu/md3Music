@@ -34,7 +34,6 @@ import 'core/services/usb_audio_service.dart';
 import 'core/services/wakelock_service.dart';
 import 'data/repositories/settings_repository.dart';
 import 'providers/theme_provider.dart';
-import 'modules/update/update_check_service.dart';
 import 'modules/onboarding/onboarding_content.dart' show kOnboardingCompletedKey;
 import 'modules/onboarding/user_agreement_page.dart';
 import 'services/kugou_server.dart';
@@ -345,12 +344,10 @@ Future<(bool, bool, bool, ThemeMode?)> runBootstrap() async {
   final needsUserAgreement = !(await isUserAgreementAccepted());
   markStartup('agreement_state_ready');
 
-  // 启动后静默检查 GitHub Release：发现新版本仅 toast 提醒。
-  // 首次启动引导 / 用户协议未确认时抑制，避免与首启流程争夺注意力。
-  // 内部仅在 Android 生效、延迟 8s 后执行、12 小时内不重复请求；可在设置中关闭。
-  UpdateCheckService.instance.scheduleStartupCheck(
-    suppress: needsOnboarding || needsUserAgreement,
-  );
+  // BYD 分支：**启动时不再检查新版本**。
+  // 关于页的「新版本提醒 / 更新最新版本」已整块移除，更新接口又指向上游仓库
+  // （版本号体系与包名都对不上），这里连定时器都不排，避免任何隐藏网络请求。
+  // 恢复上游行为：把这段换回 UpdateCheckService.instance.scheduleStartupCheck(...)。
 
   await windowsFontFuture;
   markStartup('bootstrap_ready');

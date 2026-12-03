@@ -113,8 +113,12 @@ android {
     defaultConfig {
         // CI 的原子随身听兼容包只覆盖 applicationId；namespace、Kotlin 包路径和
         // MethodChannel 名保持不变，避免复制或改写原生代码。
+        // BYD 车机分支：默认使用小迪白名单里的网易云 IoT 包名。
+        // 小迪的第三方音乐注册只接受白名单包名（见 ddMusic/lx-music-Byd），
+        // com.md3music.md3music 会被静默丢弃。需要恢复原包名时构建传
+        // -Pmd3ApplicationId=com.md3music.md3music。
         applicationId = providers.gradleProperty("md3ApplicationId")
-            .getOrElse("com.md3music.md3music")
+            .getOrElse("com.netease.cloudmusic.iot")
         minSdk = flutter.minSdkVersion
         targetSdk = 35
         versionCode = flutter.versionCode
@@ -160,6 +164,8 @@ android {
                 keyPassword = keystoreProperties.getProperty("keyPassword")
                 storeFile = file(keystoreProperties.getProperty("storeFile"))
                 storePassword = keystoreProperties.getProperty("storePassword")
+                // 固定签名密钥由 openssl 生成为 PKCS12；不显式声明会按 JKS 解析而失败。
+                storeType = keystoreProperties.getProperty("storeType") ?: "PKCS12"
             }
         }
     }

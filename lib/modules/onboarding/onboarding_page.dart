@@ -33,7 +33,7 @@ class _OnboardingPageState extends State<OnboardingPage>
   late final AnimationController _pageAnimController;
 
   /// 播放器风格选择：false = MD3Music（默认），true = AppleMusic。
-  bool _useAmStylePlayer = false;
+  bool _useAmStylePlayer = true;
 
   @override
   void initState() {

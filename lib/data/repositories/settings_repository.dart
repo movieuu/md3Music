@@ -434,7 +434,7 @@ class SettingsRepository {
 
   Future<bool> getHideNavBarOnSecondaryPages() async {
     final prefs = await SharedPreferences.getInstance();
-    return prefs.getBool(hideNavBarOnSecondaryPreferenceKey) ?? true;
+    return prefs.getBool(hideNavBarOnSecondaryPreferenceKey) ?? false;
   }
 
   Future<void> setHideNavBarOnSecondaryPages(bool enabled) async {
@@ -602,10 +602,10 @@ class SettingsRepository {
     await prefs.setBool(_keyAutoPlay, autoPlay);
   }
 
-  /// 新版本提醒开关（默认开启）。关闭后启动时不再查询 Release。
+  /// 新版本提醒开关（BYD 默认关闭）。关闭后启动时不再查询 Release。
   Future<bool> getUpdateReminderEnabled() async {
     final prefs = await SharedPreferences.getInstance();
-    return prefs.getBool(_keyUpdateReminderEnabled) ?? true;
+    return prefs.getBool(_keyUpdateReminderEnabled) ?? false;
   }
 
   Future<void> setUpdateReminderEnabled(bool enabled) async {
@@ -614,7 +614,8 @@ class SettingsRepository {
   }
 
   /// 当前 Android 桌面图标模式（'modern' / 'legacy' / 'minimal_red_note'）。
-  /// 未设置时默认 'modern'；读到旧布尔值（true/false）按语义迁移。
+  /// 未设置时默认 'legacy'（BYD 分支改为旧版图标）；读到旧布尔值（true/false）
+  /// 按语义迁移。
   ///
   /// 该键历史上存过 bool、现在存 String，必须用无类型的 [SharedPreferences.get]
   /// 读取：`getString`/`getBool` 内部都是 `as` 强转，同键混用两种类型会抛
@@ -628,7 +629,7 @@ class SettingsRepository {
       return 'modern';
     }
     if (raw == true) return 'legacy';
-    return 'modern';
+    return 'legacy';
   }
 
   Future<void> setAppIconMode(String mode) async {
@@ -1777,10 +1778,10 @@ class SettingsRepository {
   static const String symmetricWidePanePreferenceKey =
       'settings_symmetric_wide_pane';
 
-  /// 横屏/宽屏左右分栏是否对称（1:1）。未设置时默认开启。
+  /// 横屏/宽屏左右分栏是否对称（1:1）。BYD 默认关闭。
   Future<bool> getSymmetricWidePane() async {
     final prefs = await SharedPreferences.getInstance();
-    return prefs.getBool(symmetricWidePanePreferenceKey) ?? true;
+    return prefs.getBool(symmetricWidePanePreferenceKey) ?? false;
   }
 
   Future<void> setSymmetricWidePane(bool value) async {
@@ -1836,10 +1837,10 @@ class SettingsRepository {
   static const String topBarPillCollapsePreferenceKey =
       'settings_top_bar_pill_collapse';
 
-  /// 竖屏顶栏尾部是否收缩成图标胶囊。未设置时默认开启。
+  /// 竖屏顶栏尾部是否收缩成图标胶囊。BYD 默认关闭。
   Future<bool> getTopBarPillCollapse() async {
     final prefs = await SharedPreferences.getInstance();
-    return prefs.getBool(topBarPillCollapsePreferenceKey) ?? true;
+    return prefs.getBool(topBarPillCollapsePreferenceKey) ?? false;
   }
 
   Future<void> setTopBarPillCollapse(bool value) async {
@@ -2320,10 +2321,10 @@ class SettingsRepository {
 
   // ===== 播放提示与交互开关 =====
 
-  /// 长按封面进入/退出 Zen 模式开关，默认开启。
+  /// 长按封面进入/退出 Zen 模式开关，BYD 默认关闭。
   Future<bool> getZenCoverLongPress() async {
     final prefs = await SharedPreferences.getInstance();
-    return prefs.getBool(_keyZenCoverLongPress) ?? true;
+    return prefs.getBool(_keyZenCoverLongPress) ?? false;
   }
 
   Future<void> setZenCoverLongPress(bool value) async {
@@ -2332,10 +2333,10 @@ class SettingsRepository {
     if (Platform.isWindows) windowsLiveSettingsRevision.value++;
   }
 
-  /// 全屏播放器横屏自动沉浸（隐藏状态栏/导航栏）开关，默认开启。
+  /// 全屏播放器横屏自动沉浸（隐藏状态栏/导航栏）开关，BYD 默认关闭。
   Future<bool> getLandscapeImmersiveEnabled() async {
     final prefs = await SharedPreferences.getInstance();
-    return prefs.getBool(_keyLandscapeImmersive) ?? true;
+    return prefs.getBool(_keyLandscapeImmersive) ?? false;
   }
 
   Future<void> setLandscapeImmersiveEnabled(bool value) async {

@@ -56,9 +56,9 @@ class ThemeProvider extends ChangeNotifier {
   Color? _systemSeedColor;
   // 封面动态取色：根据当前播放歌曲封面颜色动态改变全局主题色。
   // 开启且提取成功时优先级高于系统壁纸色（见 effectiveSeedColor）。
-  bool _useCoverSeedColor = false;
+  bool _useCoverSeedColor = true;
   Color? _coverSeedColor;
-  bool _useAmStylePlayer = false;
+  bool _useAmStylePlayer = true;
   late final Future<void> amStylePlayerReady;
   late final Future<void> windowsSettingsReady;
   Color? _manualSeedColor;
@@ -348,10 +348,10 @@ class ThemeProvider extends ChangeNotifier {
     await prefs.setBool(_dynamicKey, enabled);
   }
 
-  /// 加载「封面动态取色」开关持久化值，默认关闭。
+  /// 加载「封面动态取色」开关持久化值，BYD 分支默认开启。
   Future<void> _loadUseCoverSeedColor() async {
     final prefs = await SharedPreferences.getInstance();
-    _useCoverSeedColor = prefs.getBool(_coverDynamicKey) ?? false;
+    _useCoverSeedColor = prefs.getBool(_coverDynamicKey) ?? true;
     notifyListeners();
   }
 
@@ -385,7 +385,7 @@ class ThemeProvider extends ChangeNotifier {
   /// 加载「Apple Music 风格播放页」开关持久化值，默认关闭。
   Future<void> _loadAmStylePlayer() async {
     final prefs = await SharedPreferences.getInstance();
-    _useAmStylePlayer = prefs.getBool(_amStylePlayerKey) ?? false;
+    _useAmStylePlayer = prefs.getBool(_amStylePlayerKey) ?? true;
     notifyListeners();
   }
 

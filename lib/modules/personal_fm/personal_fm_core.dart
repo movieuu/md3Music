@@ -174,6 +174,55 @@ Future<List<KugouSongDetail>?> dislikeFmTrack({
   return fresh;
 }
 
+/// 当前播放的这首歌在发现电台列表里的那一条；不在电台里返回 null。
+///
+/// 播放页用它决定要不要给「不再推荐」入口：`garbage` 回报走的是**私人 FM** 的
+/// 反馈通道，定位令牌（cur_mark）只随电台批次下发。拿普通歌单 / 搜索来的歌去
+/// 报，上游既定位不到这条推荐，还可能把一批不相干的歌灌回播放队列。
+KugouSongDetail? personalFmTrackFor(KugouProvider kugou, String? hash) {
+  if (hash == null) return null;
+  for (final s in kugou.personalFmSongs) {
+    if (s.hash == hash) return s;
+  }
+  return null;
+}
+
+/// 播放页的「不再推荐」：对**当前正在播**的电台歌上报 garbage，认领替换批次，
+/// 再切下一首。
+///
+/// 与发现页区块同一套业务语义（上报失败也推进），差别只有两点：档位只能从
+/// 持久化里读（播放页拿不到区块手里的那个档位），替换批次交给 [FmRefill.active]
+/// 认领（同样拿不到区块持有的续播器实例）。
+///
+/// 返回值三态：
+/// - `null`：当前曲不在电台里，什么都没做（调用方不该给这个入口）。
+/// - `false`：上报请求失败（是否提示由调用方决定，歌**已经切走**）。
+/// - `true`：上报成功（上游只回 ack、没带替换批次也算成功）。
+Future<bool?> dislikeCurrentFmTrack({
+  required KugouProvider kugou,
+  required PlayerProvider player,
+}) async {
+  final startId = player.currentSong?.id;
+  final track = personalFmTrackFor(kugou, startId);
+  if (track == null) return null;
+  final station =
+      kFmStations[await PersonalFmWidgetActions.restoreStationIndex()];
+  final fresh = await dislikeFmTrack(
+    kugou: kugou,
+    player: player,
+    track: track,
+    mode: station.mode,
+    songPoolId: station.songPoolId,
+  );
+  if (fresh != null && fresh.isNotEmpty) {
+    FmRefill.active?.adopt(fresh);
+  }
+  // 与发现页同一口径：无论上报成败都推进——不喜欢不能被一次反馈 ping 卡住。
+  // 中途若已经换了歌（用户手快按了下一首），就别再替他把新歌也跳过去。
+  if (player.currentSong?.id == startId) await player.next();
+  return fresh != null;
+}
+
 /// 电台续播器：把「无限电台」需要的一切收在这里，不引用任何 UI。
 ///
 /// 补货必须比区块活得久——发现页切走一次就 dispose（AnimatedSwitcher 按 tab id
@@ -208,7 +257,18 @@ class FmRefill {
       _owned.addAll(player.playlist.map((s) => s.id));
     }
     player.addListener(_onPlayerChanged);
+    active = this;
   }
+
+  /// 最近一次挂上播放器的续播器。
+  ///
+  /// 播放页的「不再推荐」拿不到发现页区块手里那个实例（两者不同生命周期），而
+  /// [dislikeFmTrack] 带回的替换批次必须记进它的所有权集合（见 [adopt]），否则
+  /// 电台播到这批歌时会判成「队列换主」而当场 [retire]。
+  ///
+  /// 只登记最后一个：同一时刻真正占着 `onPlaylistEnd` 槽位的也只有一个，换档
+  /// 重起播时新实例在构造里直接顶掉旧的，与槽位语义一致。
+  static FmRefill? active;
 
   final KugouProvider kugou;
   final PlayerProvider player;
@@ -267,6 +327,7 @@ class FmRefill {
     if (_retired) return;
     _retired = true;
     player.removeListener(_onPlayerChanged);
+    if (identical(active, this)) active = null;
     if (player.onPlaylistEnd == onQueueEnd) {
       player.onPlaylistEnd = null;
     }

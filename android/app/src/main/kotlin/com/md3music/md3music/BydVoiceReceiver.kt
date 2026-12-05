@@ -25,6 +25,11 @@ class BydVoiceReceiver : BroadcastReceiver() {
         val action = intent.action ?: return
         BydVoiceBridge.register(context.applicationContext)
         Log.d(TAG, "receive action=$action")
+        // 小迪的槽位名与取值都不可靠（同一句话可能落到 SEARCH、PLAY_RANDOM 或
+        // RECOMMEND）。真机上判断「指令到没到、带了什么」只能靠这一行，所以原样打全。
+        intent.extras?.keySet()?.forEach { key ->
+            Log.d(TAG, "  extra[$key] = ${intent.extras?.get(key)}")
+        }
 
         when (action) {
             BydVoiceBridge.ACTION_SEARCH,
@@ -38,8 +43,12 @@ class BydVoiceReceiver : BroadcastReceiver() {
                     artist.isEmpty() -> word
                     else -> "$artist $word"
                 }
-                if (query.isEmpty()) {
-                    BydVoiceBridge.openAndContinue(context.applicationContext)
+                // 「播放音乐 / 随便放首歌」这类没有具体目标的说法，小迪有时会直接塞进
+                // 点播槽位。拿去搜索只会搜不到、静默失败——按随机播放处理。
+                if (query.isEmpty() || isGenericMusicRequest(query)) {
+                    Log.d(TAG, "generic music request: $query → playRandom")
+                    toast(context, "语音：随便放首歌")
+                    BydVoiceBridge.playRandom(context.applicationContext)
                 } else {
                     toast(context, "语音点歌：$query")
                     BydVoiceBridge.playFromSearch(context.applicationContext, query)
@@ -47,11 +56,18 @@ class BydVoiceReceiver : BroadcastReceiver() {
                 return
             }
 
+            // 「播放音乐 / 随便放首歌」：没有具体目标，Dart 侧决定续播还是起播推荐。
             BydVoiceBridge.ACTION_PLAY_RANDOM,
+            BydVoiceBridge.ACTION_RECOMMEND -> {
+                Log.d(TAG, "playRandom action=$action")
+                toast(context, "语音：随便放首歌")
+                BydVoiceBridge.playRandom(context.applicationContext)
+                return
+            }
+
             BydVoiceBridge.ACTION_PLAY_FAVORITE,
             BydVoiceBridge.ACTION_PLAY_LATELY,
             BydVoiceBridge.ACTION_PLAY_DOWNLOAD,
-            BydVoiceBridge.ACTION_RECOMMEND,
             BydVoiceBridge.ACTION_JUMP_TO,
             BydVoiceBridge.ACTION_KUWO_START_APP,
             BydVoiceBridge.ACTION_KUWO_JUMP -> {
@@ -78,6 +94,18 @@ class BydVoiceReceiver : BroadcastReceiver() {
                 }
             }
         }
+    }
+
+    /**
+     * 是不是「随便放首歌」这类没有具体目标的说法。
+     *
+     * 判据是**整句**落在 [GENERIC_MUSIC_WORDS] 里（`clean` 已经剥掉「播放 / 来一首」
+     * 这类前缀），不做包含匹配：歌名里带「音乐」「随机」的歌不能被误吞。真遇到同名
+     * 的歌（比如《音乐》），退化成随机播放也只是放了别的歌，比搜不到静默失败好。
+     */
+    private fun isGenericMusicRequest(query: String): Boolean {
+        val w = query.trim().lowercase()
+        return w.isEmpty() || w in GENERIC_MUSIC_WORDS
     }
 
     /** 去掉“播放/来一首/我想听”等口语前缀，与参考项目保持同一口径。 */
@@ -112,5 +140,19 @@ class BydVoiceReceiver : BroadcastReceiver() {
 
     companion object {
         private const val TAG = "BydVoiceReceiver"
+
+        /**
+         * 「随便放首歌」的整句白名单（`clean` 之后的小写形态）。
+         *
+         * 小迪实测会给到这些值：直接把「音乐」「歌」当歌名，或者把整句「随便放首歌」
+         * 塞进 keyword。它们在曲库里都没有对得上的目标，搜索只会静默失败。
+         */
+        private val GENERIC_MUSIC_WORDS = setOf(
+            "音乐", "歌曲", "歌", "歌儿", "听歌", "放歌",
+            "随便", "随便放首歌", "随便来首歌", "随便听听", "随便听",
+            "来点音乐", "放点音乐", "来首歌", "放首歌", "来一首歌", "放一首歌",
+            "随机", "随机播放", "推荐", "音乐推荐", "猜你喜欢",
+            "music", "some music", "any song", "random", "play music",
+        )
     }
 }

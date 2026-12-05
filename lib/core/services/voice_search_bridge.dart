@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart';
 
 import '../../data/models/song.dart';
+import '../../modules/personal_fm/personal_fm_core.dart';
+import '../../providers/kugou_provider.dart';
 import '../../providers/player_provider.dart';
 import '../../services/kugou_api/kugou_api_client.dart';
 import '../../services/kugou_api/kugou_models.dart';
@@ -30,13 +32,19 @@ class VoiceSearchBridge {
 
   PlayerProvider? _player;
 
+  /// 「随便放首歌」要自己拉一批推荐，离不开曲库 provider。
+  /// 与 [_player] 同一条 attach 生命周期（引擎重建时一起换绑）。
+  KugouProvider? _kugou;
+
   /// 语音指令代次：连续两条指令时只让最后一条落地（否则先发出的慢请求会覆盖后发的）。
   int _seq = 0;
 
   /// App 首帧后调用（provider 已创建）；重复调用为换绑（引擎重建场景）。
-  void attach({required PlayerProvider player}) {
+  void attach({required PlayerProvider player, required KugouProvider kugou}) {
     _player = player;
+    _kugou = kugou;
     MediaNotificationService.onPlayFromSearch = _handlePlayFromSearch;
+    MediaNotificationService.onPlayRandom = _handlePlayRandom;
     MediaNotificationService.onBrowseSearch = browseSearch;
     MediaNotificationService.onSearchResultPlay = (payload) {
       _handleSearchResultPlay(payload);
@@ -48,9 +56,13 @@ class VoiceSearchBridge {
   /// App 退出/引擎重建时解绑（按 identity 摘，避免清掉别人的回调）。
   void dispose() {
     _player = null;
+    _kugou = null;
     _seq++;
     if (MediaNotificationService.onPlayFromSearch == _handlePlayFromSearch) {
       MediaNotificationService.onPlayFromSearch = null;
+    }
+    if (MediaNotificationService.onPlayRandom == _handlePlayRandom) {
+      MediaNotificationService.onPlayRandom = null;
     }
     if (MediaNotificationService.onBrowseSearch == browseSearch) {
       MediaNotificationService.onBrowseSearch = null;
@@ -64,6 +76,72 @@ class VoiceSearchBridge {
     // 这里 fire-and-forget，成败都由 toast 反馈。
     // ignore: discarded_futures
     playFromSearch(query);
+  }
+
+  void _handlePlayRandom() {
+    // ignore: discarded_futures
+    playRandom();
+  }
+
+  /// 语音「播放音乐 / 随便放首歌」。
+  ///
+  /// 小迪把这类**没有具体目标**的说法派成 `AUTOVOICE_PLAY_RANDOM`（有时是
+  /// `AUTOVOICE_RECOMMEND`，偶尔还会塞进点播槽位、关键字是「音乐」这种泛词），
+  /// 原生侧三条入口都汇到这里。
+  ///
+  /// - **队列里已经有歌**：按「继续播放」处理，不打断用户正在听的那一首。车机上
+  ///   换掉正在放的音乐比不播更糟（与 [playFromSearch] 的失败口径一致）。
+  /// - **空队列**：从发现电台（当前档位，默认「红心」）拉一批，起播第一首，并挂上
+  ///   续播器让它一直放下去。这正是「随便放首歌」应有的样子。
+  ///
+  /// 旧实现只给原生回了一条 `play`，Dart 侧落到 `PlayerProvider.resume()`；空队列
+  /// 上 resume 作用在空音源上，表现就是「说了完全没反应」。
+  Future<void> playRandom() async {
+    final player = _player;
+    if (player == null) return;
+    final seq = ++_seq;
+
+    if (player.currentSong != null) {
+      debugPrint('[VoiceSearch] playRandom → 队列已有歌，按继续播放处理');
+      if (!player.isPlaying) await player.resume();
+      return;
+    }
+
+    final kugou = _kugou;
+    if (kugou == null) return;
+
+    final apiClient = KugouApiClient();
+    if (!await apiClient.isLoggedInWhenReady()) {
+      if (seq != _seq) return;
+      showToast('请先登录后再语音点歌', long: true);
+      return;
+    }
+
+    final stationIndex = await PersonalFmWidgetActions.restoreStationIndex();
+    if (seq != _seq) return;
+    final station = kFmStations[stationIndex];
+    await kugou.getPersonalFm(
+      mode: station.mode,
+      songPoolId: station.songPoolId,
+    );
+    if (seq != _seq) return;
+
+    final songs = kugou.personalFmSongs;
+    if (songs.isEmpty) {
+      // 与语音点歌同一口径：失败只提示、不抛，也不去动当前播放。
+      showToast('没拿到推荐歌曲，请稍后再试', long: true);
+      return;
+    }
+    debugPrint(
+      '[VoiceSearch] playRandom → 电台「${station.label}」'
+      '${songs.first.songName} / ${songs.first.artistName}',
+    );
+    await PersonalFmWidgetActions.playSong(
+      kugou,
+      player,
+      stationIndex,
+      songs.first,
+    );
   }
 
   /// 语音点歌主链路：登录校验 → 搜索 → 打分择优 → 整批入队起播。

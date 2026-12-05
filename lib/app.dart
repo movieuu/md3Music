@@ -519,8 +519,10 @@ class _AppViewState extends State<_AppView> {
       library: context.read<LibraryProvider>(),
     );
     // MD3Music fork v66：车机语音点歌（playFromSearch / legacy browse 搜索）。
+    // kugou 一并交过去：语音「随便放首歌」空队列时要自己拉一批发现电台。
     VoiceSearchBridge.instance.attach(
       player: context.read<PlayerProvider>(),
+      kugou: context.read<KugouProvider>(),
     );
   }
 

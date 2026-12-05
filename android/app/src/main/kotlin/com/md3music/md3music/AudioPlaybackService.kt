@@ -1980,6 +1980,8 @@ class AudioPlaybackService : Service() {
             "seekForward" -> "seekForward"
             "seekBack" -> "seekBack"
             "playFromSearch" -> "playFromSearch"
+            // 车机语音「播放音乐 / 随便放首歌」：Dart 侧决定续播还是从发现电台起播。
+            "playRandom" -> "playRandom"
             else -> "play"
         }
         if (mediaCommandQueue.offer(method, payload)) launchMediaCommandDispatcher()

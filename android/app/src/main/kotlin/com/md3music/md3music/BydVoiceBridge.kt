@@ -125,6 +125,17 @@ object BydVoiceBridge {
         sendCommand(context, "play")
     }
 
+    /**
+     * 「播放音乐 / 随便放首歌」：没有具体目标，交给 Dart 决定。
+     *
+     * 不能直接复用 [openAndContinue]：那条只发 `play`，Dart 侧落到 `resume()`，
+     * 空队列上作用在空音源上，表现是「说了完全没反应」。这条走 `playRandom`，
+     * 没歌时会从发现电台随便起播一首。
+     */
+    fun playRandom(context: Context) {
+        sendCommand(context, "playRandom")
+    }
+
     /** 把酷我协议 MEDIA_BUTTON 的 EXTRA 映射为本项目的媒体命令。 */
     fun mapKuwoCommand(raw: String?): String? = when (raw?.trim()?.uppercase()) {
         "MEDIA_NEXT" -> "next"

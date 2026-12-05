@@ -146,6 +146,18 @@
                 <action android:name="cn.kuwo.kwmusicauto.action.MEDIA_BUTTON" />
                 <action android:name="cn.kuwo.kwmusicauto.action.STARTAPP" />
                 <action android:name="cn.kuwo.kwmusicauto.action.JUMP" />
+                <!-- 「播放音乐」家族：小迪对第三方音乐 App 派的是这一套（不是
+                     AUTOVOICE_*）。此前缺这几条，广播到不了本进程 —— 语音说
+                     「播放音乐 / 随便放首歌」完全没反应，连提示都没有。 -->
+                <action android:name="cn.kuwo.kwmusicauto.action.PLAY_MUSIC" />
+                <action android:name="cn.kuwo.kwmusicauto.action.SEARCH_MUSIC" />
+                <action android:name="cn.kuwo.kwmusicauto.action.RANDOM_PLAY_MUSIC" />
+                <action android:name="cn.kuwo.kwmusicauto.action.OPEN_FAVORITE_MUSIC" />
+                <action android:name="cn.kuwo.kwmusicauto.action.vip.PLAY_ALL_MUSIC" />
+                <action android:name="cn.kuwo.kwmusicauto.action.PLAY_MUSIC_BY_TYPE" />
+                <action android:name="cn.kuwo.kwmusicauto.action.PLAY_MUSIC_INDEX" />
+                <action android:name="cn.kuwo.kwmusicauto.action.PLAY_ALBUM" />
+                <action android:name="cn.kuwo.kwmusicauto.action.SEARCH_AND_PLAY_MUSIC_BY_SONGLISTID" />
             </intent-filter>
         </receiver>
         <!-- 方案B阶段1：媒体3会话承载服务，渲染系统 now playing 通知。

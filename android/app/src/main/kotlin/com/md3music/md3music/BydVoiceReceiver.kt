@@ -77,6 +77,36 @@ class BydVoiceReceiver : BroadcastReceiver() {
                 return
             }
 
+            // 酷我协议的「播放音乐」家族：小迪对第三方音乐 App 派的就是这一套。
+            // 有具体目标（歌名/歌手/专辑名）就搜索点播，没有就随便放一首。
+            BydVoiceBridge.ACTION_KUWO_PLAY_MUSIC,
+            BydVoiceBridge.ACTION_KUWO_SEARCH_MUSIC,
+            BydVoiceBridge.ACTION_KUWO_PLAY_BY_TYPE,
+            BydVoiceBridge.ACTION_KUWO_PLAY_INDEX,
+            BydVoiceBridge.ACTION_KUWO_PLAY_ALBUM,
+            BydVoiceBridge.ACTION_KUWO_SEARCH_BY_SONGLIST -> {
+                val query = kuwoQuery(intent)
+                Log.d(TAG, "kuwo play action=$action query=$query")
+                if (query.isEmpty() || isGenericMusicRequest(query)) {
+                    toast(context, "语音：随便放首歌")
+                    BydVoiceBridge.playRandom(context.applicationContext)
+                } else {
+                    toast(context, "语音点歌：$query")
+                    BydVoiceBridge.playFromSearch(context.applicationContext, query)
+                }
+                return
+            }
+
+            // 明确没有具体目标的：随机播 / 我的喜欢 / 播放全部。
+            BydVoiceBridge.ACTION_KUWO_RANDOM_PLAY,
+            BydVoiceBridge.ACTION_KUWO_OPEN_FAVORITE,
+            BydVoiceBridge.ACTION_KUWO_PLAY_ALL -> {
+                Log.d(TAG, "kuwo random-ish action=$action")
+                toast(context, "语音：随便放首歌")
+                BydVoiceBridge.playRandom(context.applicationContext)
+                return
+            }
+
             BydVoiceBridge.ACTION_KUWO_MEDIA_BUTTON -> {
                 val cmd = BydVoiceBridge.mapKuwoCommand(
                     intent.getStringExtra(BydVoiceBridge.EXTRA_KUWO_COMMAND),
@@ -94,6 +124,35 @@ class BydVoiceReceiver : BroadcastReceiver() {
                 }
             }
         }
+    }
+
+    /**
+     * 从酷我协议广播里取「要播什么」。
+     *
+     * 字段名不统一（同一句话在不同车机版本上会落到 keyword / songname / title …），
+     * 按固定候选表取第一个非空值；歌名与歌手都有时拼成「歌手 歌名」，与 BYD 点播
+     * 槽位那条路径同一口径。
+     *
+     * 刻意不做 lx-music 那种「任意非系统字符串兜底」：这套协议里 `EXTRA` 之类的
+     * 字段可能是命令词（MEDIA_NEXT），误当歌名会搜出一首不相干的歌。
+     */
+    private fun kuwoQuery(intent: Intent): String {
+        val word = clean(firstString(intent, QUERY_KEYS))
+        val artist = clean(firstString(intent, SINGER_KEYS))
+        return when {
+            word.isEmpty() -> artist
+            artist.isEmpty() -> word
+            else -> "$artist $word"
+        }
+    }
+
+    private fun firstString(intent: Intent, keys: Array<String>): String {
+        val extras = intent.extras ?: return ""
+        for (key in keys) {
+            val raw = extras.get(key)
+            if (raw is String && raw.trim().isNotEmpty()) return raw.trim()
+        }
+        return ""
     }
 
     /**
@@ -153,6 +212,18 @@ class BydVoiceReceiver : BroadcastReceiver() {
             "来点音乐", "放点音乐", "来首歌", "放首歌", "来一首歌", "放一首歌",
             "随机", "随机播放", "推荐", "音乐推荐", "猜你喜欢",
             "music", "some music", "any song", "random", "play music",
+        )
+
+        /** 酷我协议里「歌名」可能落的字段名（顺序即优先级）。 */
+        private val QUERY_KEYS = arrayOf(
+            "keyword", "query", "songname", "songName", "song", "name",
+            "value", "content", "key", "search", "title", "word", "searchKey",
+        )
+
+        /** 酷我协议里「歌手」可能落的字段名。 */
+        private val SINGER_KEYS = arrayOf(
+            "singer", "singerName", "singername", "singer_name", "singers",
+            "artist", "artistName", "artist_name", "artists",
         )
     }
 }

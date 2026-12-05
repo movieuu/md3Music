@@ -48,6 +48,27 @@ object BydVoiceBridge {
     const val ACTION_KUWO_JUMP = "cn.kuwo.kwmusicauto.action.JUMP"
     const val EXTRA_KUWO_COMMAND = "EXTRA"
 
+    /**
+     * 酷我协议的「播放音乐」家族。
+     *
+     * 小迪对第三方音乐 App 派发的就是这一套（不是 BYD 自己的 AUTOVOICE_*）：
+     * 「播放音乐 / 随便放首歌」实测走 [ACTION_KUWO_PLAY_MUSIC] 或
+     * [ACTION_KUWO_RANDOM_PLAY]。这些 action 此前**没有在清单里声明**，广播根本
+     * 到不了本进程 —— 表现就是说完完全没反应，连一句提示都没有。
+     *
+     * 与 lx-music-Byd / ddMusic 的已验证清单取齐（见两者的 VoiceReceiver）。
+     */
+    const val ACTION_KUWO_PLAY_MUSIC = "cn.kuwo.kwmusicauto.action.PLAY_MUSIC"
+    const val ACTION_KUWO_SEARCH_MUSIC = "cn.kuwo.kwmusicauto.action.SEARCH_MUSIC"
+    const val ACTION_KUWO_RANDOM_PLAY = "cn.kuwo.kwmusicauto.action.RANDOM_PLAY_MUSIC"
+    const val ACTION_KUWO_OPEN_FAVORITE = "cn.kuwo.kwmusicauto.action.OPEN_FAVORITE_MUSIC"
+    const val ACTION_KUWO_PLAY_ALL = "cn.kuwo.kwmusicauto.action.vip.PLAY_ALL_MUSIC"
+    const val ACTION_KUWO_PLAY_BY_TYPE = "cn.kuwo.kwmusicauto.action.PLAY_MUSIC_BY_TYPE"
+    const val ACTION_KUWO_PLAY_INDEX = "cn.kuwo.kwmusicauto.action.PLAY_MUSIC_INDEX"
+    const val ACTION_KUWO_PLAY_ALBUM = "cn.kuwo.kwmusicauto.action.PLAY_ALBUM"
+    const val ACTION_KUWO_SEARCH_BY_SONGLIST =
+        "cn.kuwo.kwmusicauto.action.SEARCH_AND_PLAY_MUSIC_BY_SONGLISTID"
+
     @Volatile
     private var lastStateKey: String? = null
 

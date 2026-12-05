@@ -202,6 +202,39 @@ class _McpAgentSectionState extends State<McpAgentSection> {
             ),
             onTap: () => _confirmResetToken(context),
           ),
+          SettingsGroupHeading('手机遥控'),
+          // search: 手机遥控 网页 远程控制 局域网 车机 手机 控制音乐
+          ListTile(
+            title: const Text('手机遥控网页'),
+            subtitle: Text(
+              !settings.bindLan
+                  ? '（需先开启「允许局域网访问」）'
+                  : (service.remoteUrl.isEmpty
+                      ? '（等待局域网地址…）'
+                      : service.remoteUrl),
+            ),
+            trailing: IconButton(
+              icon: const Icon(Icons.copy),
+              tooltip: '复制遥控网页地址',
+              onPressed: () => _copy(context, service.remoteUrl),
+            ),
+            onTap: () => _showRemoteHelp(context),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.lg,
+              0,
+              AppSpacing.lg,
+              AppSpacing.md,
+            ),
+            child: Text(
+              '手机与车机连同一个 Wi-Fi 时，用手机浏览器打开上面的地址即可遥控播放、'
+              '切歌、拖动进度、调音量、点播队列里的歌。首次连接需要在本屏点「允许」。',
+              style: textTheme.bodySmall?.copyWith(
+                color: colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ),
           SettingsGroupHeading('状态'),
           // search: 服务状态 运行中 启动失败 日志 调用
           ListTile(
@@ -325,6 +358,34 @@ class _McpAgentSectionState extends State<McpAgentSection> {
     final settings = service.settings;
     if (settings == null) return;
     unawaited(service.update(settings.copyWith(port: value)));
+  }
+
+  /// 遥控网页的使用说明：车机上不方便打字，把步骤一次写清楚。
+  Future<void> _showRemoteHelp(BuildContext context) async {
+    final url = context.read<McpService>().remoteUrl;
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('手机遥控'),
+        content: Text(
+          '1. 手机与车机连同一个 Wi-Fi\n'
+          '2. 手机浏览器打开：\n${url.isEmpty ? '（服务未就绪）' : url}\n'
+          '3. 点「在车机上确认配对」，再在车机上点「允许」\n'
+          '4. 之后打开即用，令牌保存在手机浏览器里',
+        ),
+        actions: <Widget>[
+          if (url.isNotEmpty)
+            TextButton(
+              onPressed: () => _copy(ctx, url),
+              child: const Text('复制地址'),
+            ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('知道了'),
+          ),
+        ],
+      ),
+    );
   }
 
   Future<void> _confirmResetToken(BuildContext context) async {

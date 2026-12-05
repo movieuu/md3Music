@@ -116,6 +116,18 @@ class McpService extends ChangeNotifier {
     return 'http://127.0.0.1:$port/mcp';
   }
 
+  /// 手机遥控网页地址（手机与车机同局域网时在手机浏览器里打开）。
+  ///
+  /// 与 [endpointUrl] 同样的可用性口径：未监听或 LAN 地址还没解析出来时返回空串。
+  String get remoteUrl {
+    final s = _settings;
+    final port = _server.port;
+    if (s == null || port == 0 || !s.bindLan) return '';
+    final lan = _lanAddress;
+    if (lan == null) return '';
+    return 'http://$lan:$port/';
+  }
+
   Future<void> _autoStart() async {
     final settings = await _store.load();
     // provider 可能已在持久化读取完成前被销毁（热重载 / App 退出）：此时
@@ -171,6 +183,9 @@ class McpService extends ChangeNotifier {
         bindLan: settings.bindLan,
         token: settings.token,
         requireAuth: settings.bindLan,
+        // 配对接口复用同一套确认弹窗（恒注入：配对必须经过车机上的人同意，
+        // 不受「写操作二次确认」开关影响）。
+        confirmations: _confirmations,
       );
       _status = McpStatus.running;
       // LAN 模式才需要网卡 IP；回环模式用固定 127.0.0.1，不必解析。

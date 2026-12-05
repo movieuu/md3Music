@@ -7,6 +7,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/theme/app_dimens.dart';
@@ -218,7 +219,7 @@ class _McpAgentSectionState extends State<McpAgentSection> {
               tooltip: '复制遥控网页地址',
               onPressed: () => _copy(context, service.remoteUrl),
             ),
-            onTap: () => _showRemoteHelp(context),
+            onTap: () => _showRemoteQr(context),
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(
@@ -228,8 +229,9 @@ class _McpAgentSectionState extends State<McpAgentSection> {
               AppSpacing.md,
             ),
             child: Text(
-              '手机与车机连同一个 Wi-Fi 时，用手机浏览器打开上面的地址即可遥控播放、'
-              '切歌、拖动进度、调音量、点播队列里的歌。首次连接需要在本屏点「允许」。',
+              '手机与车机连同一个 Wi-Fi 时，点上面这一行会出现二维码，手机扫一下即可'
+              '遥控播放、切歌、拖动进度、调音量、点播队列里的歌。首次连接需要在本屏'
+              '点「允许」。',
               style: textTheme.bodySmall?.copyWith(
                 color: colorScheme.onSurfaceVariant,
               ),
@@ -360,18 +362,47 @@ class _McpAgentSectionState extends State<McpAgentSection> {
     unawaited(service.update(settings.copyWith(port: value)));
   }
 
-  /// 遥控网页的使用说明：车机上不方便打字，把步骤一次写清楚。
-  Future<void> _showRemoteHelp(BuildContext context) async {
+  /// 遥控网页的地址二维码 + 使用说明。
+  ///
+  /// 车机的 DHCP 不给固定 IP（路由器侧也没有静态分配），地址每次开关机都可能
+  /// 变，所以这里给二维码而不是让用户记 IP：手机扫一下永远是最新地址。
+  Future<void> _showRemoteQr(BuildContext context) async {
     final url = context.read<McpService>().remoteUrl;
     await showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('手机遥控'),
-        content: Text(
-          '1. 手机与车机连同一个 Wi-Fi\n'
-          '2. 手机浏览器打开：\n${url.isEmpty ? '（服务未就绪）' : url}\n'
-          '3. 点「在车机上确认配对」，再在车机上点「允许」\n'
-          '4. 之后打开即用，令牌保存在手机浏览器里',
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            if (url.isEmpty)
+              const Text(
+                '服务未就绪。请先打开上面的「启用 MCP 服务」和「允许局域网访问」，'
+                '等这里出现地址后再扫。',
+              )
+            else ...[
+              // 车机是深色主题，二维码必须放在白底上才能扫得动。
+              Center(
+                child: Container(
+                  padding: const EdgeInsets.all(AppSpacing.md),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: QrImageView(data: url, size: 220),
+                ),
+              ),
+              const SizedBox(height: AppSpacing.md),
+              Text(url, style: Theme.of(ctx).textTheme.bodySmall),
+              const SizedBox(height: AppSpacing.sm),
+              const Text(
+                '1. 手机与车机连同一个 Wi-Fi\n'
+                '2. 手机扫码打开，点「在车机上确认配对」\n'
+                '3. 车机上点「允许」，之后打开即用',
+              ),
+            ],
+          ],
         ),
         actions: <Widget>[
           if (url.isNotEmpty)

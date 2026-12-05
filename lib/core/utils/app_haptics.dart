@@ -5,6 +5,15 @@ import 'package:flutter/foundation.dart'
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+/// BYD 分支：整站震动关死。
+///
+/// 本车机（`auto8676p1_64_bsp_vm`）的 `VibratorManager` 在系统里是存在的、
+/// 调用也不报错，但马达实机毫无反应 —— 也就是说每一下点击都白走一趟原生通道
+/// 加一个 300ms 看门狗 Timer，却一点反馈都没有。故闸门恒关，并把设置页
+/// 「震动反馈」整块隐藏（`settings_page.dart` 的 [kBydHideHaptics]）。
+/// 置 false 即恢复上游行为（设置项也会随之出现）。
+const bool kBydHapticsDisabled = true;
+
 /// 震动的交互类别。设置页「震动反馈」按类别独立开关，调用点必须显式声明自己属于哪一类，
 /// 否则新增触点时会被编译器拦住（类别参数无默认值）。
 enum HapticCategory {
@@ -117,6 +126,16 @@ class AppHaptics {
       _types[category] = HapticType.fromNativeName(
         prefs.getString(_keyTypeFor(category)),
       );
+    }
+    // BYD 分支：本车机的 Vibrator 在系统里"存在"，但马达实机毫无反应，
+    // 全站震动只有开销没有效果。闸门恒关，设置页的「震动反馈」整块也已隐藏
+    // （见 settings_page 的 [kBydHideHaptics]）。
+    // 只改内存、不回写持久化：把本 flag 置 false 即恢复用户原来的偏好。
+    if (kBydHapticsDisabled) {
+      _enabled = false;
+      for (final category in HapticCategory.values) {
+        _categories[category] = false;
+      }
     }
     _syncSliderGate();
   }

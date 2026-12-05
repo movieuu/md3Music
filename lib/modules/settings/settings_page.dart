@@ -124,6 +124,12 @@ const String kBuildAppVersion = String.fromEnvironment(
 /// 置 false 即恢复入口（搜索索引条目需另行补回）。
 const bool kBydHideDesktopShortcut = true;
 
+/// BYD 分支：隐藏设置里的「震动反馈」整页（见 `_buildCategories`）。
+///
+/// 与 [kBydHapticsDisabled] 配套：那边把闸门关死，这里把入口摘掉——留着入口
+/// 等于给用户一堆按了没反应的开关。置 false 即恢复入口（搜索索引条目需另行补回）。
+const bool kBydHideHaptics = true;
+
 /// 设置类滑块统一的触感配置：**档位式**（discrete）而非连续式。
 ///
 /// M3ESlider 在 `divisions == null` 时默认取 `M3EHapticConfig.continuous()`
@@ -1746,8 +1752,9 @@ class _SettingsPageState extends State<SettingsPage>
         ),
       ],
     ),
-    // 震动反馈：依赖 Android Vibrator，桌面端无对应硬件能力
-    if (supportsHaptics)
+    // 震动反馈：依赖 Android Vibrator，桌面端无对应硬件能力。
+    // BYD 分支整页隐藏（[kBydHideHaptics]）：本车机马达不响应，见 app_haptics.dart。
+    if (supportsHaptics && !kBydHideHaptics)
       SettingsCategory(
         title: '震动反馈',
         icon: Icons.vibration,
@@ -1845,21 +1852,60 @@ class _SettingsPageState extends State<SettingsPage>
   /// 分类总览条目列表
   List<Widget> _buildCategoryEntries(ColorScheme colorScheme) {
     final categories = _categories;
-    return [
-      _buildGroupLabel('界面与显示', colorScheme, first: true),
-      for (final c in categories.take(3)) _buildCategoryEntry(c, colorScheme),
-      _buildGroupLabel('播放与音频', colorScheme),
-      for (final c in categories.skip(3).take(2))
-        _buildCategoryEntry(c, colorScheme),
-      _buildGroupLabel('应用与管理', colorScheme),
-      for (final c in categories.skip(5).take(5))
-        _buildCategoryEntry(c, colorScheme),
-      if (categories.length > 10) ...[
-        _buildGroupLabel('更多设置', colorScheme),
-        for (final c in categories.skip(10))
-          _buildCategoryEntry(c, colorScheme),
+    // 分组按**标题**归属，不再按下标切片：BYD 分支隐藏了「震动反馈」等分类，
+    // 下标会整体前移，`take/skip` 就会把后面的分类塞进错的组（例如把
+    // 「USB 独占」挤到「播放与音频」下面）。表里没列到的分类不会丢，统一并进
+    // 最后一组——上游新增分类时也不会静默消失。
+    const groups = <String, List<String>>{
+      // 车机上「播放」整块（音质/硬解/音效/播放行为/屏幕与视频/列表与交互）
+      // 和界面偏好属于同一类，放在「歌词」下面比单独占一个「播放与音频」组
+      // 更好找；「震动反馈」隐藏后那一组自然不再渲染。
+      '界面与显示': <String>['外观', '播放页样式', '歌词', '播放'],
+      '播放与音频': <String>['震动反馈'],
+      '应用与管理': <String>[
+        'USB 独占',
+        '遥控器',
+        '主页管理',
+        '桌面快捷方式',
+        'AI 代理',
       ],
-    ];
+      '更多设置': <String>['缓存与数据', '关于'],
+    };
+    final placed = <String>{};
+    final resolved = <MapEntry<String, List<SettingsCategory>>>[];
+    for (final group in groups.entries) {
+      final items = <SettingsCategory>[];
+      for (final title in group.value) {
+        for (final category in categories) {
+          if (category.title == title) {
+            items.add(category);
+            placed.add(title);
+            break;
+          }
+        }
+      }
+      if (items.isNotEmpty) {
+        resolved.add(MapEntry<String, List<SettingsCategory>>(group.key, items));
+      }
+    }
+    final rest = categories
+        .where((c) => !placed.contains(c.title))
+        .toList(growable: false);
+    if (rest.isNotEmpty) {
+      if (resolved.isEmpty) {
+        resolved.add(MapEntry<String, List<SettingsCategory>>('更多设置', rest));
+      } else {
+        resolved.last.value.addAll(rest);
+      }
+    }
+    final entries = <Widget>[];
+    for (var i = 0; i < resolved.length; i++) {
+      entries.add(_buildGroupLabel(resolved[i].key, colorScheme, first: i == 0));
+      for (final category in resolved[i].value) {
+        entries.add(_buildCategoryEntry(category, colorScheme));
+      }
+    }
+    return entries;
   }
 
   /// 分类条目（一级 → 二级）

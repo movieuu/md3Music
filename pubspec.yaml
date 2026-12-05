@@ -96,6 +96,10 @@ dependencies:
   pinyin: ^3.3.0
   # Android 液态玻璃（iOS 风格玻璃组件）外观，仅可选开启；GPL-3.0，与本项目 AGPL-3.0 兼容
   prism_ui: 0.1.0
+  # 手机遥控页的地址二维码（设置 → AI 代理 → 手机遥控）。
+  # 纯 Dart（qr 编码 + CustomPaint 绘制），无原生代码，不影响 Android 打包链路。
+  # 车机 DHCP 不给固定 IP，地址会随重启变化，扫码比记 IP 可靠。
+  qr_flutter: ^4.1.0
 
 dependency_overrides:
   # 钉住 material_ui 1.7.0：1.8.0 新导出 RoundedPolygon/CornerRounding（src/shapes/），

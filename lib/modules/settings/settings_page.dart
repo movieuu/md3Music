@@ -1804,16 +1804,14 @@ class _SettingsPageState extends State<SettingsPage>
       description: 'MCP 接口、访问令牌与只读模式',
       body: _buildAiAgentSection,
     ),
-    SettingsCategory(
-      title: '缓存与数据',
-      icon: Icons.storage_outlined,
-      description: '本地服务与数据维护',
-      body: _buildCacheSection,
-    ),
+    // BYD 分支：「缓存与数据」不再独立成页，整块内容并进「关于」的版本组下面
+    // （见 `_buildAboutSection` 里对 `_buildCacheSection` 的调用）。
+    // 独立入口对车机是噪音：清缓存 / 修数据这类操作一辈子点不了几次，
+    // 占着一个一级条目只会把常用项挤下去。
     SettingsCategory(
       title: '关于',
       icon: Icons.info_outline,
-      description: '版本、帮助与许可',
+      description: '版本、缓存与数据、帮助与许可',
       body: _buildAboutSection,
     ),
     // 可选扩展：宿主注入的额外分类（默认无）。扩展点类型与语义保持不变，
@@ -1860,16 +1858,16 @@ class _SettingsPageState extends State<SettingsPage>
       // 车机上「播放」整块（音质/硬解/音效/播放行为/屏幕与视频/列表与交互）
       // 和界面偏好属于同一类，放在「歌词」下面比单独占一个「播放与音频」组
       // 更好找；「震动反馈」隐藏后那一组自然不再渲染。
-      '界面与显示': <String>['外观', '播放页样式', '歌词', '播放'],
+      '界面与显示': <String>['外观', '播放页样式', '歌词', '播放', '主页管理'],
       '播放与音频': <String>['震动反馈'],
       '应用与管理': <String>[
         'USB 独占',
         '遥控器',
-        '主页管理',
         '桌面快捷方式',
         'AI 代理',
+        // 「缓存与数据」已并进「关于」页，不再是一级分类。
+        '关于',
       ],
-      '更多设置': <String>['缓存与数据', '关于'],
     };
     final placed = <String>{};
     final resolved = <MapEntry<String, List<SettingsCategory>>>[];
@@ -7652,11 +7650,14 @@ class _SettingsPageState extends State<SettingsPage>
   }
 
   /// 缓存与数据（已并入原「在线音乐」二级页的内容）。
+  ///
+  /// BYD 分支起不再独立成页，由 `_buildAboutSection` 内联调用，
+  /// 所以这里的首个组标题不能带 `first: true`。
   Widget _buildCacheSection(ColorScheme colorScheme) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _buildGroupLabel('本地服务', colorScheme, first: true),
+        _buildGroupLabel('本地服务', colorScheme),
         // 原「在线音乐」页内容：本地 Rust 服务器状态与重启入口
         // search: 接口 本地服务器 api 在线音乐
         ListTile(
@@ -7918,6 +7919,9 @@ class _SettingsPageState extends State<SettingsPage>
           ),
           singleLineLandscape: true,
         ),
+        // BYD 分支：「缓存与数据」整块并到这里（紧接「当前渲染引擎」下面），
+        // 不再单独占一个一级条目。区块自带「本地服务」「存储维护」两个组标题。
+        _buildCacheSection(colorScheme),
         // ② 帮助
         _buildGroupLabel('帮助', colorScheme),
         // search: 教程 引导

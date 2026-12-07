@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.util.Log
+import org.json.JSONObject
 
 /**
  * 比亚迪 DiLink「小迪」语音第三方音乐协议桥。
@@ -68,6 +69,38 @@ object BydVoiceBridge {
     const val ACTION_KUWO_PLAY_ALBUM = "cn.kuwo.kwmusicauto.action.PLAY_ALBUM"
     const val ACTION_KUWO_SEARCH_BY_SONGLIST =
         "cn.kuwo.kwmusicauto.action.SEARCH_AND_PLAY_MUSIC_BY_SONGLISTID"
+
+    // ===== 通用控制通道（2026-12-07 补）=====
+    //
+    // 小迪对「不在酷我/网易云 IoT 白名单里」的音乐 App 走这两条通用通道：
+    // 操作名在 `EXTRA_COMMON_*_METHOD`，参数（通常是一段 JSON）在 `..._PARAM`。
+    // 我们此前一条都没声明 —— 换成 com.luna.music 之后，「下一首 / 暂停 /
+    // 继续播放」这类指令根本到不了本进程，表现就是「第一句能播，之后彻底失灵」。
+    // 参考同包名的 luna（LX-luna-music）清单，两条通道 + 下面那批细分动作是它的
+    // 全部额外声明，我们此前缺的正是这一批。
+    const val ACTION_COMMON_CONTROL = "com.byd.action.AUTOVOICE_COMMON_CONTROL"
+    const val ACTION_COMMON_OPERATION = "com.byd.action.AUTOVOICE_COMMON_OPERATION"
+    const val ACTION_COMMON_RESULT = "com.byd.action.AUTOVOICE_COMMON_RESULT"
+    const val EXTRA_COMMON_CONTROL_METHOD = "EXTRA_COMMON_CONTROL_METHOD"
+    const val EXTRA_COMMON_CONTROL_PARAM = "EXTRA_COMMON_CONTROL_PARAM"
+    const val EXTRA_COMMON_OPERATION_METHOD = "EXTRA_COMMON_OPERATION_METHOD"
+    const val EXTRA_COMMON_OPERATION_PARAM = "EXTRA_COMMON_OPERATION_PARAM"
+
+    /** 播放控制细分：切歌 / 快进快退 / 播放模式。 */
+    const val ACTION_SKIP_TITLE = "com.byd.action.AUTOVOICE_SKIP_TITLE"
+    const val ACTION_SKIP_END = "com.byd.action.AUTOVOICE_SKIP_END"
+    const val ACTION_FORWARD = "com.byd.action.AUTOVOICE_FORWARD"
+    const val ACTION_REVERSE = "com.byd.action.AUTOVOICE_REVERSE"
+    const val ACTION_PLAY_MODE = "com.byd.action.AUTOVOICE_PLAY_MODE"
+
+    /**
+     * 注册声明动作。
+     *
+     * 这两条**不需要处理逻辑**，价值在于「清单里声明了」本身：小迪会按清单
+     * 认定本应用是可被语音控制的音乐 App。luna 也只声明、不处理。
+     */
+    const val ACTION_MEDIA_REGISTER = "com.byd.action.AUTOVOICE_MEDIA_REGISTER"
+    const val ACTION_CONTROLLER_REG = "com.byd.action.AUTO_VOICE_CONTROLLER_REG"
 
     @Volatile
     private var lastStateKey: String? = null
@@ -162,9 +195,40 @@ object BydVoiceBridge {
         "MEDIA_NEXT" -> "next"
         "MEDIA_PRE", "MEDIA_PREVIOUS" -> "previous"
         "MEDIA_PLAY" -> "play"
-        "MEDIA_PAUSE" -> "pause"
-        "MEDIA_PLAY_PAUSE" -> "toggle"
+        "MEDIA_PAUSE", "MEDIA_STOP" -> "pause"
+        "MEDIA_PLAY_PAUSE", "MEDIA_TOGGLE" -> "toggle"
+        "MEDIA_FORWARD" -> "seekForward"
+        "MEDIA_REWIND" -> "seekBack"
         else -> null
+    }
+
+    /**
+     * 通用控制通道的回执：告诉小迪「这条指令我收到了、也执行了」。
+     *
+     * 格式照同包名 luna 的实测口径：动作名 + `code=0` 塞进 `result`（JSON 字符串），
+     * 另带 `mediaApp` = 本包名，广播定向发往 `com.byd.autovoice`，并带
+     * `FLAG_INCLUDE_STOPPED_PACKAGES`（小迪可能被冻结）。
+     *
+     * 不回执时小迪会把本应用判成「不响应」，后续指令就不再派发 —— 与实测的
+     * 「第一次能播、之后彻底失灵」完全吻合，所以这条不能省。
+     */
+    fun replyResult(context: Context, method: String?) {
+        val name = method?.trim().orEmpty()
+        if (name.isEmpty()) return
+        try {
+            val payload = JSONObject()
+                .put("action", name)
+                .put("code", 0)
+                .toString()
+            val intent = Intent(ACTION_COMMON_RESULT).setPackage(PKG_AUTOVOICE)
+            intent.addFlags(Intent.FLAG_INCLUDE_STOPPED_PACKAGES)
+            intent.putExtra("mediaApp", context.packageName)
+            intent.putExtra("result", payload)
+            context.sendBroadcast(intent)
+            Log.d(TAG, "reply result method=$name payload=$payload")
+        } catch (e: Throwable) {
+            Log.w(TAG, "reply result failed", e)
+        }
     }
 
     private inline fun startService(

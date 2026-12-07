@@ -201,6 +201,23 @@
                 <action android:name="cn.kuwo.kwmusicauto.action.PLAY_MUSIC_INDEX" />
                 <action android:name="cn.kuwo.kwmusicauto.action.PLAY_ALBUM" />
                 <action android:name="cn.kuwo.kwmusicauto.action.SEARCH_AND_PLAY_MUSIC_BY_SONGLISTID" />
+                <action android:name="cn.kuwo.kwmusicauto.action.PAGE_OPERATION" />
+                <action android:name="cn.kuwo.music.car.actions" />
+                <!-- 通用控制通道（2026-12-07 补）：小迪对「不在酷我/网易云 IoT
+                     白名单里」的音乐 App 走这两条派发「下一首 / 暂停 / 继续播放」。
+                     换成 com.luna.music 后控制类指令全部失灵，就是缺这几条声明。
+                     同一包名的 luna（LX-luna-music）清单里正是这一批，已实车验证。 -->
+                <action android:name="com.byd.action.AUTOVOICE_COMMON_CONTROL" />
+                <action android:name="com.byd.action.AUTOVOICE_COMMON_OPERATION" />
+                <action android:name="com.byd.action.AUTOVOICE_SKIP_TITLE" />
+                <action android:name="com.byd.action.AUTOVOICE_SKIP_END" />
+                <action android:name="com.byd.action.AUTOVOICE_FORWARD" />
+                <action android:name="com.byd.action.AUTOVOICE_REVERSE" />
+                <action android:name="com.byd.action.AUTOVOICE_PLAY_MODE" />
+                <!-- 注册声明动作：不需要处理逻辑，价值在于「清单里有没有声明」——
+                     小迪据此认定本应用是可被语音控制的音乐 App。 -->
+                <action android:name="com.byd.action.AUTOVOICE_MEDIA_REGISTER" />
+                <action android:name="com.byd.action.AUTO_VOICE_CONTROLLER_REG" />
             </intent-filter>
         </receiver>
         <!-- 方案B阶段1：媒体3会话承载服务，渲染系统 now playing 通知。

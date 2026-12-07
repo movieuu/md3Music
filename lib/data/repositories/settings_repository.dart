@@ -128,7 +128,15 @@ class SettingsRepository {
     for (final key in prefs.getKeys()) {
       if (!isUserSettingKey(key)) continue;
       final value = prefs.get(key);
-      if (value is String || value is bool || value is int || value is double) {
+      // 逐个分支判型（不能写成 `is String || is bool` 的联合条件：
+      // 那种写法不会把 Object? 收窄成 Object，赋值处仍报类型错误）。
+      if (value is String) {
+        result[key] = value;
+      } else if (value is bool) {
+        result[key] = value;
+      } else if (value is int) {
+        result[key] = value;
+      } else if (value is double) {
         result[key] = value;
       } else if (value is List) {
         result[key] = value.whereType<String>().toList(growable: false);

@@ -231,6 +231,8 @@ const List<({String label, String category, String subpage, String aliases})>
   (label: '官网', category: '关于', subpage: '', aliases: '官网 官方网站 主页 网站'),
   (label: '项目地址', category: '关于', subpage: '', aliases: '项目地址 GitHub 开源 仓库 网页'),
   (label: '当前渲染引擎', category: '关于', subpage: '', aliases: '渲染引擎 渲染 引擎 图形 兼容 skia impeller 构建'),
+  (label: '导出设置', category: '关于', subpage: '', aliases: '导出设置 备份 设置迁移 换包名 重装 保存 json'),
+  (label: '导入设置', category: '关于', subpage: '', aliases: '导入设置 恢复设置 还原备份 迁移 换包名 重装 json'),
   (label: '新手教程', category: '关于', subpage: '', aliases: '教程 引导'),
   (label: '导出诊断日志', category: '关于', subpage: '', aliases: '日志 诊断 导出 反馈 bug log'),
   (label: '清空诊断日志', category: '关于', subpage: '', aliases: '清空日志 删除日志'),

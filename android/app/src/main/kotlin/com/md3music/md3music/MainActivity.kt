@@ -68,6 +68,9 @@ class MainActivity : FlutterActivity() {
     private val FOLDER_PICKER_CHANNEL = "com.md3music.md3music/folder_picker"
     private val FONT_PICKER_CHANNEL = "com.md3music.md3music/font_picker"
     private val BACKGROUND_PICKER_CHANNEL = "com.md3music.md3music/background_picker"
+    // 设置备份导入：ACTION_OPEN_DOCUMENT 选 JSON，原生读成字符串回传。
+    private val SETTINGS_BACKUP_PICKER_CHANNEL =
+        "com.md3music.md3music/settings_backup_picker"
     private val MEDIA_STORE_CHANNEL = "com.md3music.md3music/media_store"
     private val RECOGNITION_CHANNEL = "com.md3music.md3music/floating_recognition"
     private val PIP_CHANNEL = "com.md3music.md3music/pip"
@@ -76,6 +79,7 @@ class MainActivity : FlutterActivity() {
     private var folderPickerResult: SafeReplyOnceResult? = null
     private var fontPickerResult: MethodChannel.Result? = null
     private var backgroundPickerResult: MethodChannel.Result? = null
+    private var settingsBackupPickerResult: MethodChannel.Result? = null
     // 悬浮窗识曲 channel：MediaProjection 授权结果等原生→Dart 回调
     private var recognitionChannel: MethodChannel? = null
     // MV 画中画 channel：原生→Dart 回调 onPipModeChanged
@@ -120,6 +124,9 @@ class MainActivity : FlutterActivity() {
         private const val FONT_PICKER_REQUEST_CODE = 10000
         private const val RECOGNITION_PROJECTION_REQUEST = 10001
         private const val BACKGROUND_PICKER_REQUEST_CODE = 10002
+        private const val SETTINGS_BACKUP_PICKER_REQUEST_CODE = 10003
+        // 设置备份上限 4 MiB：正常导出只有几十 KB，超过基本是选错文件了。
+        private const val SETTINGS_BACKUP_MAX_BYTES = 4 * 1024 * 1024
 
         /**
          * 桌面图标包：Dart 侧 `app_icon` 通道传的模式 → MainActivity 同包下的 launcher alias 类名。
@@ -229,6 +236,8 @@ class MainActivity : FlutterActivity() {
             }
             ExternalEditorPlugin(context).register(engine)
             DiagnosticLogPlugin(context.applicationContext).register(engine)
+            // 设置导出：把 JSON 落到公共下载目录，供换包名重装后导入。
+            SettingsBackupPlugin(context.applicationContext).register(engine)
             AutomixAnalysisPlugin().register(engine)
         }
 
@@ -1427,6 +1436,52 @@ class MainActivity : FlutterActivity() {
             }
         }
 
+        // 注册设置备份导入选择器 MethodChannel
+        // 用 ACTION_OPEN_DOCUMENT 选 JSON，原生读成字符串回传：Android 上 picker
+        // 给的是 content:// URI，Dart 侧 File(uri).readAsString() 一定失败
+        // （字体 / 背景图选择器同理，才各自写了原生实现）。
+        val settingsBackupPickerChannel = MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            SETTINGS_BACKUP_PICKER_CHANNEL
+        )
+        settingsBackupPickerChannel.setMethodCallHandler { call, result ->
+            when (call.method) {
+                "pickFile" -> {
+                    settingsBackupPickerResult = result
+                    val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                        addCategory(Intent.CATEGORY_OPENABLE)
+                        type = "application/json"
+                        // 很多文件管理器把 .json 报成 text/plain 或 octet-stream，
+                        // 只过滤 application/json 会让人找不到自己的备份文件。
+                        putExtra(
+                            Intent.EXTRA_MIME_TYPES,
+                            arrayOf(
+                                "application/json",
+                                "text/plain",
+                                "application/octet-stream",
+                                "*/*"
+                            )
+                        )
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                    try {
+                        startActivityForResult(intent, SETTINGS_BACKUP_PICKER_REQUEST_CODE)
+                    } catch (error: Exception) {
+                        // 与文件夹选择器同理：部分车机 ROM 没有 DocumentsUI，
+                        // 未捕获的 ActivityNotFoundException 会直接闪退。
+                        Log.e("SettingsBackup", "打开文件选择器失败: ${error.message}")
+                        settingsBackupPickerResult = null
+                        result.error(
+                            "PICKER_UNAVAILABLE",
+                            "系统文件选择器不可用: ${error.message}",
+                            null
+                        )
+                    }
+                }
+                else -> result.notImplemented()
+            }
+        }
+
         // 注册 MediaStore 扫描器 MethodChannel
         // Android 11+ 沙箱模式下，通过 MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
         // 可以读取系统已索引的所有音频（含网易云/QQ 音乐/酷狗等通过 MediaStore 公开的部分）。
@@ -1825,6 +1880,43 @@ class MainActivity : FlutterActivity() {
             } else {
                 backgroundPickerResult?.success(null)
                 backgroundPickerResult = null
+            }
+        } else if (requestCode == SETTINGS_BACKUP_PICKER_REQUEST_CODE) {
+            if (resultCode == RESULT_OK && data?.data != null) {
+                val uri = data.data!!
+                // 读文件是 IO，放子线程；结果与清空 result 必须在同一主线程任务里完成
+                Thread {
+                    try {
+                        val bytes = contentResolver.openInputStream(uri)?.use { input ->
+                            val buffer = java.io.ByteArrayOutputStream()
+                            val chunk = ByteArray(8 * 1024)
+                            var total = 0
+                            while (true) {
+                                val read = input.read(chunk)
+                                if (read <= 0) break
+                                total += read
+                                if (total > SETTINGS_BACKUP_MAX_BYTES) {
+                                    throw IllegalStateException("备份文件过大，可能选错了文件")
+                                }
+                                buffer.write(chunk, 0, read)
+                            }
+                            buffer.toByteArray()
+                        } ?: throw IllegalStateException("无法读取所选文件")
+                        val text = String(bytes, Charsets.UTF_8)
+                        runOnUiThread {
+                            settingsBackupPickerResult?.success(text)
+                            settingsBackupPickerResult = null
+                        }
+                    } catch (e: Exception) {
+                        runOnUiThread {
+                            settingsBackupPickerResult?.error("READ_FAILED", e.message, null)
+                            settingsBackupPickerResult = null
+                        }
+                    }
+                }.start()
+            } else {
+                settingsBackupPickerResult?.success(null)
+                settingsBackupPickerResult = null
             }
         } else if (requestCode == RECOGNITION_PROJECTION_REQUEST) {
             // 悬浮窗识曲：MediaProjection 授权结果 → 注入服务 + 通知 Dart

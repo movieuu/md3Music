@@ -14,68 +14,100 @@ import '../../modules/player/car_mode_layout.dart';
 import '../../services/kugou_api/kugou_api_client.dart';
 
 class SettingsRepository {
+  /// 用户设置键的前缀白名单。导出 / 导入 / 还原默认值共用这一份，
+  /// 避免三处规则各写一遍后漂移（漏导设置，或反过来误删账号数据）。
+  static const List<String> _settingPrefixes = [
+    'settings_',
+    'lyric_',
+    'md3_lyric_',
+    'lyricon_',
+    'super_lyric_',
+    'eq_',
+    'viper_eq_gain_',
+    'usb_',
+  ];
+
+  /// 不带 `settings_` 前缀的散键，同样属于用户设置。
+  static const Set<String> _settingExtraKeys = {
+    'theme_mode',
+    'use_dynamic_color',
+    'use_cover_dynamic_color',
+    'use_am_style_player',
+    'manual_seed_color',
+    'use_oled_black',
+    'ui_display_scale',
+    'ui_scale',
+    'nav_label_behavior',
+    'rail_width_adjustment',
+    'font_source',
+    'custom_font_path',
+    'custom_text_color',
+    'use_artist_photo_background',
+    'artist_photo_interval',
+    'artist_photo_opacity',
+    'use_background_image',
+    'background_image_path',
+    'background_blur',
+    'am_player_blur',
+    'background_opacity',
+    'use_background_monet',
+    'use_text_shadow',
+    'text_shadow_blur',
+    'emphasized_typography',
+    'color_scheme_variant',
+    'grid_columns',
+    'desktop_sidebar_width',
+    'desktop_detail_ratio',
+    'comment_display_font_size',
+    'device_type',
+    'enable_32bit_output',
+    'player_volume',
+    'local_music_scan_folders',
+    'local_music_excluded_folders',
+    'local_music_filter_short_audio',
+    'local_music_scan_only_selected_folders',
+  };
+
+  /// 账号 / 凭据类键：即使前缀命中白名单也绝不进导出文件。
+  ///
+  /// 换包名重装后这些本来就要重新登录，导出它们既无意义又多一份泄漏面。
+  static const Set<String> _credentialKeys = {
+    'settings_signed_days',
+    'settings_mcp_token',
+    'settings_mcp_token_secure',
+  };
+
+  /// MCP 访问令牌：虽然也不进导出，但「恢复默认设置」**必须**照样清掉
+  /// （换令牌 = 之前配对的手机遥控全部失效），保持与引入导出前一致。
+  static const Set<String> _mcpTokenKeys = {
+    'settings_mcp_token',
+    'settings_mcp_token_secure',
+  };
+
+  /// 值是指向应用私有目录的绝对路径：导入时若文件已不存在，跳过该键。
+  ///
+  /// 换包名重装后旧目录（`Android/data/<旧包名>/…`）已被系统删除，
+  /// 原样写回只会得到一个指向空文件的坏配置（字体丢失、背景全黑）。
+  static const Set<String> _pathValuedKeys = {
+    'custom_font_path',
+    'background_image_path',
+  };
+
+  /// 判断某个 SharedPreferences 键是否属于「用户设置」。
+  static bool isUserSettingKey(String key) {
+    if (_credentialKeys.contains(key)) return false;
+    if (key.startsWith('settings_signed_days_')) return false;
+    return _settingExtraKeys.contains(key) ||
+        _settingPrefixes.any((prefix) => key.startsWith(prefix));
+  }
+
   /// 只删除用户设置；不能用 prefs.clear() 或 secureStorage.deleteAll()，
   /// 否则会同时清掉账号、登录凭据、收藏与播放记录。常驻服务需重启后重读默认值。
   Future<void> resetAllSettingsToDefaults() async {
     final prefs = await SharedPreferences.getInstance();
-    const prefixes = [
-      'settings_',
-      'lyric_',
-      'md3_lyric_',
-      'lyricon_',
-      'super_lyric_',
-      'eq_',
-      'viper_eq_gain_',
-      'usb_',
-    ];
-    const extraKeys = {
-      'theme_mode',
-      'use_dynamic_color',
-      'use_cover_dynamic_color',
-      'use_am_style_player',
-      'manual_seed_color',
-      'use_oled_black',
-      'ui_display_scale',
-      'ui_scale',
-      'nav_label_behavior',
-      'rail_width_adjustment',
-      'font_source',
-      'custom_font_path',
-      'custom_text_color',
-      'use_artist_photo_background',
-      'artist_photo_interval',
-      'artist_photo_opacity',
-      'use_background_image',
-      'background_image_path',
-      'background_blur',
-      'am_player_blur',
-      'background_opacity',
-      'use_background_monet',
-      'use_text_shadow',
-      'text_shadow_blur',
-      'emphasized_typography',
-      'color_scheme_variant',
-      'grid_columns',
-      'desktop_sidebar_width',
-      'desktop_detail_ratio',
-      'comment_display_font_size',
-      'device_type',
-      'enable_32bit_output',
-      'player_volume',
-      'local_music_scan_folders',
-      'local_music_excluded_folders',
-      'local_music_filter_short_audio',
-      'local_music_scan_only_selected_folders',
-    };
-    final keys = prefs.getKeys().where((key) {
-      // 签到日期是账号数据，不是设置；游客与每个账号的记录均保留。
-      if (key == 'settings_signed_days' ||
-          key.startsWith('settings_signed_days_')) {
-        return false;
-      }
-      return extraKeys.contains(key) ||
-          prefixes.any((prefix) => key.startsWith(prefix));
-    }).toList();
+    final keys = prefs.getKeys()
+        .where((key) => isUserSettingKey(key) || _mcpTokenKeys.contains(key))
+        .toList();
     // MCP 的访问令牌也属于可重置的配置，但不能触碰酷狗账号安全存储。
     await _mcpSecureStorage.delete(key: _keyMcpTokenSecure);
     for (final key in keys) {
@@ -84,6 +116,68 @@ class SettingsRepository {
       }
     }
     if (Platform.isWindows) windowsSettingsResetRevision.value++;
+  }
+
+  /// 收集全部用户设置（供「导出设置」使用）。
+  ///
+  /// 只取 SharedPreferences 里的标量与字符串列表；登录凭据在
+  /// flutter_secure_storage 与 `player_*` / 歌单数据库里，天然不会被带出。
+  Future<Map<String, Object>> collectUserSettings() async {
+    final prefs = await SharedPreferences.getInstance();
+    final result = <String, Object>{};
+    for (final key in prefs.getKeys()) {
+      if (!isUserSettingKey(key)) continue;
+      final value = prefs.get(key);
+      if (value is String || value is bool || value is int || value is double) {
+        result[key] = value;
+      } else if (value is List) {
+        result[key] = value.whereType<String>().toList(growable: false);
+      }
+      // 其它类型（理论上不存在）直接跳过，宁可少导一项也不要写坏 prefs。
+    }
+    return result;
+  }
+
+  /// 应用导入的设置，返回实际写入的项数。
+  ///
+  /// 先清空现有用户设置再写入：否则「导出后又在本地改过」的键会残留旧值，
+  /// 出现导入了 A、实际是 B 的错位。账号、歌单、播放队列不受影响。
+  Future<int> applyUserSettings(Map<String, Object?> settings) async {
+    final prefs = await SharedPreferences.getInstance();
+    for (final key in prefs.getKeys().where(isUserSettingKey).toList()) {
+      await prefs.remove(key);
+    }
+    var applied = 0;
+    for (final entry in settings.entries) {
+      final key = entry.key;
+      if (!isUserSettingKey(key)) continue;
+      final value = entry.value;
+      // 指向旧包名私有目录的路径：目标文件已随卸载消失，写回等于制造坏配置。
+      if (_pathValuedKeys.contains(key) &&
+          value is String &&
+          value.isNotEmpty &&
+          !File(value).existsSync()) {
+        continue;
+      }
+      if (value is String) {
+        await prefs.setString(key, value);
+      } else if (value is bool) {
+        await prefs.setBool(key, value);
+      } else if (value is int) {
+        await prefs.setInt(key, value);
+      } else if (value is double) {
+        await prefs.setDouble(key, value);
+      } else if (value is List) {
+        await prefs.setStringList(
+          key,
+          value.whereType<String>().toList(growable: false),
+        );
+      } else {
+        continue;
+      }
+      applied++;
+    }
+    return applied;
   }
 
   // Windows 的播放/MV 页面可能被桌面标签页保活，设置变更后通知已挂载页面刷新。

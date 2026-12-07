@@ -49,6 +49,7 @@ import '../../core/services/music_haptics_service.dart';
 import '../../core/services/startup_auto_play.dart';
 import '../../core/services/wakelock_service.dart';
 import '../../core/services/diagnostic_exporter.dart';
+import '../../core/services/settings_backup_service.dart';
 import '../../core/services/render_engine_info.dart';
 import '../../core/layout/responsive_layout.dart';
 import '../../core/glass/glass_mode.dart';
@@ -237,6 +238,8 @@ class _SettingsPageState extends State<SettingsPage>
   bool _isRestarting = false;
   // 诊断日志导出进行中（关于区块显示加载态，防重复点击）
   bool _isExportingLogs = false;
+  // 设置备份导出 / 导入进行中（同一时间只允许一个，防止写串）
+  bool _isBackingUpSettings = false;
   bool _isResettingSettings = false;
   bool _useDynamicColor = false;
   // 封面动态取色开关（与系统主题色独立、可叠加；开启时封面优先）
@@ -7993,7 +7996,33 @@ class _SettingsPageState extends State<SettingsPage>
         // BYD 分支：「缓存与数据」整块并到这里（紧接「当前渲染引擎」下面），
         // 不再单独占一个一级条目。区块自带「本地服务」「存储维护」两个组标题。
         _buildCacheSection(colorScheme),
-        // ② 帮助
+        // ② 设置备份（BYD 分支）：换包名重装时把调好的设置带走。
+        // 只搬 SharedPreferences 里的用户设置；账号在安全存储、歌单在数据库，
+        // 都不在导出范围（重装后扫码登录即可同步）。
+        _buildGroupLabel('设置备份', colorScheme),
+        // search: 导出设置 备份 设置迁移 换包名 重装 保存
+        ListTile(
+          title: const Text('导出设置'),
+          subtitle: const Text('保存到「下载/MD3Music」，不含账号与歌单'),
+          leading: const Icon(Icons.save_alt),
+          trailing: _isBackingUpSettings
+              ? const SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : const Icon(Icons.chevron_right, size: 18),
+          onTap: _isBackingUpSettings ? null : _exportSettingsToFile,
+        ),
+        // search: 导入设置 恢复设置 还原备份 迁移 换包名
+        ListTile(
+          title: const Text('导入设置'),
+          subtitle: const Text('从导出的 JSON 恢复，登录与歌单不受影响'),
+          leading: const Icon(Icons.settings_backup_restore),
+          trailing: const Icon(Icons.chevron_right, size: 18),
+          onTap: _isBackingUpSettings ? null : _importSettingsFromFile,
+        ),
+        // ③ 帮助
         _buildGroupLabel('帮助', colorScheme),
         // search: 教程 引导
         ListTile(
@@ -8027,7 +8056,7 @@ class _SettingsPageState extends State<SettingsPage>
           onTap: _showClearDiagnosticLogsDialog,
         ),
         _buildResetSettingsTile(),
-        // ③ 法律与许可：协议 → 免责 → 开源许可
+        // ④ 法律与许可：协议 → 免责 → 开源许可
         _buildGroupLabel('法律与许可', colorScheme),
         // search: 协议 条款
         ListTile(
@@ -8069,6 +8098,65 @@ class _SettingsPageState extends State<SettingsPage>
         ),
       ],
     );
+  }
+
+  /// 导出设置到公共下载目录。
+  ///
+  /// 目的场景是「换包名重装」：Android 会连同 `Android/data/<旧包名>` 一起删，
+  /// 所以落点必须在公共目录，且要给出人能看懂的位置，方便事后找文件。
+  Future<void> _exportSettingsToFile() async {
+    if (_isBackingUpSettings) return;
+    setState(() => _isBackingUpSettings = true);
+    try {
+      final location = await SettingsBackupService.exportToFile();
+      if (!mounted) return;
+      showToast('设置已导出：$location', long: true);
+    } catch (e) {
+      debugPrint('导出设置失败: $e');
+      if (mounted) showToast('导出失败：$e', long: true);
+    } finally {
+      if (mounted) setState(() => _isBackingUpSettings = false);
+    }
+  }
+
+  /// 从导出的 JSON 导入设置。
+  ///
+  /// 导入会先清空现有用户设置再写回（避免旧值残留造成错位），
+  /// 因此先弹确认框；账号、歌单、播放队列不在范围内，不受影响。
+  Future<void> _importSettingsFromFile() async {
+    if (_isBackingUpSettings) return;
+    final confirmed = await showGlassConfirmDialog(
+      context: context,
+      title: '导入设置',
+      content: '会覆盖当前的界面、歌词、音效等设置（不含账号与歌单），'
+          '导入后需要重启应用生效。确定继续吗？',
+      confirmText: '选择文件',
+    );
+    if (confirmed != true) return;
+    if (!mounted) return;
+    final raw = await SettingsBackupService.pickBackupContent();
+    if (raw == null) {
+      if (mounted) {
+        showToast(
+          '没有读到文件。车机若没有文件选择器，请确认备份文件在「下载/MD3Music」',
+          long: true,
+        );
+      }
+      return;
+    }
+    setState(() => _isBackingUpSettings = true);
+    try {
+      final count = await SettingsBackupService.importFromJson(raw);
+      if (!mounted) return;
+      showToast('已导入 $count 项设置，请重启应用后生效', long: true);
+    } on FormatException catch (e) {
+      if (mounted) showToast('导入失败：${e.message}', long: true);
+    } catch (e) {
+      debugPrint('导入设置失败: $e');
+      if (mounted) showToast('导入失败：$e', long: true);
+    } finally {
+      if (mounted) setState(() => _isBackingUpSettings = false);
+    }
   }
 
   /// 导出诊断日志：Android 走系统分享面板；Windows 便携版直接保存到「下载」目录。

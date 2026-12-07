@@ -58,14 +58,14 @@ class AppIconService {
   static const List<AppIconVariant> variants = <AppIconVariant>[
     AppIconVariant(
       mode: 'modern',
-      label: '默认图标（渐变音符）',
-      shortLabel: '默认',
+      label: '渐变音符图标（新版）',
+      shortLabel: '渐变',
       previewAsset: 'assets/images/app_icon.webp',
       source: 'zzyoxml',
     ),
     AppIconVariant(
       mode: 'legacy',
-      label: '旧版图标（紫底音符）',
+      label: '旧版图标（紫底音符）· 默认',
       shortLabel: '旧版',
       previewAsset: 'assets/images/app_icon_legacy.webp',
       source: 'zzyoxml',

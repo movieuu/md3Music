@@ -175,18 +175,17 @@ bool shouldUseCompactPhoneRail({
 /// 用全局 [ValueNotifier] 而非 Provider：因 [isDesktopLayout] 也会在返回键回调等
 /// 非 build 上下文里被调用（`context.watch` 会抛异常），值型订阅更安全；顶层
 /// `_MainLayout` 监听它触发整棵子树重建（与 `kCoverFlowImmersive` 同模式）。
-/// 车机定制：**桌面布局永久锁死关闭**。
+/// 车机定制：桌面布局锁死关闭的开关。
 ///
-/// 桌面外壳（`DesktopShell` 双栏 + 顶部工具栏）在车机上会把底部常驻播放条
-/// 压到系统 Dock 之下，且该层叠关系无法从 Flutter 侧修正（2026-12-02 结论）。
-/// 因此 BYD 分支把它从「可选项」降级为「不存在」：
-/// 1. 设置页不再渲染「桌面布局 / 启用双栏布局」两个开关（隐藏）；
-/// 2. 本开关置 true，[kDesktopModeEnabled] 的 setter 忽略任何写入，
-///    即便旧版本持久化过 `desktop_mode_enabled=true`，冷启动后也恒为 false
-///    （锁死）。
+/// 历史背景：桌面外壳（`DesktopShell` 双栏 + 顶部工具栏）在车机上会把底部
+/// 常驻播放条压到系统 Dock 之下，2026-12-02 的结论是「该层叠关系无法从
+/// Flutter 侧修正」，于是把它锁死关闭、设置页也不给入口。
 ///
-/// 改回上游行为只需把本常量置 false —— 开关仍隐藏，但持久化值恢复生效。
-const bool kBydDesktopModeLockedOff = true;
+/// 2026-12-07 上游 v6.5.0 把横屏 rail 收窄到 56dp 并加了侧栏宽度调节，
+/// 底部播放条的挂载方式也变了，所以**重新放出来试一版**（本常量置 false）：
+/// 设置 → 外观 → 导航与布局 → 桌面布局，可自由开关。若实测仍被 Dock 压住，
+/// 把本常量改回 true 即可恢复「锁死 + 无入口」的旧行为。
+const bool kBydDesktopModeLockedOff = false;
 
 /// 锁死版 [kDesktopModeEnabled]：写入被忽略，恒为 false。
 ///

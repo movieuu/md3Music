@@ -106,6 +106,10 @@ class PlayerStateRepository {
       'position': position.inMilliseconds,
       'loopMode': loopMode,
       'shuffleEnabled': shuffleEnabled,
+      // 最后一次「有播放活动」的墙上时间（毫秒）。游标本身就在播放/暂停/
+      // 切歌/位置节流时写入，所以这个字段天然等于「中断发生的时刻」。
+      // 冷启动据此判断这次中断隔了多久（见 PlayerProvider 的续播时限）。
+      'savedAt': DateTime.now().millisecondsSinceEpoch,
     });
   }
 
@@ -377,6 +381,16 @@ class PlayerStateRepository {
       }
     }
 
+    // 最后一次播放活动时刻。旧版（未写 savedAt）或走旧逐键回退时读不到，
+    // 保持 null —— 调用方把「未知」当作「刚刚」，等下一次落盘补上 savedAt。
+    DateTime? lastActiveAt;
+    if (useCursorStore) {
+      final Object? stored = cursorValue?['savedAt'];
+      if (stored is int && stored > 0) {
+        lastActiveAt = DateTime.fromMillisecondsSinceEpoch(stored);
+      }
+    }
+
     return PlayerState(
       currentSong: currentSong,
       playlist: effectivePlaylist,
@@ -384,6 +398,7 @@ class PlayerStateRepository {
       position: Duration(milliseconds: positionMs),
       loopMode: loopMode,
       shuffleEnabled: shuffleEnabled,
+      lastActiveAt: lastActiveAt,
     );
   }
 
@@ -427,6 +442,9 @@ class PlayerState {
   final String loopMode;
   final bool shuffleEnabled;
 
+  /// 最后一次播放活动的时刻；旧版数据里没有这个字段时为 null。
+  final DateTime? lastActiveAt;
+
   const PlayerState({
     required this.currentSong,
     required this.playlist,
@@ -434,5 +452,6 @@ class PlayerState {
     required this.position,
     required this.loopMode,
     required this.shuffleEnabled,
+    this.lastActiveAt,
   });
 }

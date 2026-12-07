@@ -11,8 +11,6 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:url_launcher/url_launcher.dart';
-import '../update/release_version.dart';
 import '../update/update_web_links.dart';
 import '../../core/services/usb_audio_service.dart';
 import '../../core/services/accompany/accompany_source.dart';
@@ -23,6 +21,7 @@ import '../../core/build_flags.dart';
 import '../../core/platform_capabilities.dart';
 import '../../core/layout/page_title_alignment.dart';
 import '../../core/layout/page_layout.dart';
+import '../../core/widgets/byd_bottom_clearance.dart';
 import '../../core/layout/ui_density.dart';
 import '../../core/remote/remote_slider.dart';
 import '../../core/services/app_icon_service.dart';
@@ -114,8 +113,6 @@ import '../../core/layout/adaptive_navigator.dart' show DetailEmptyState;
 import 'home_tab_manager.dart';
 import 'mcp_agent_section.dart';
 import 'settings_search_index.g.dart';
-import '../update/windows_update_dialog.dart';
-import '../update/windows_update_service.dart';
 
 /// CI compile-time version injection via --dart-define=APP_VERSION=X
 /// Fallback display when runtime PackageInfo read fails.
@@ -123,6 +120,18 @@ const String kBuildAppVersion = String.fromEnvironment(
   'APP_VERSION',
   defaultValue: '4.0.0',
 );
+
+/// BYD 分支：隐藏设置里的「桌面快捷方式」整页（见 `_buildCategories`）。
+///
+/// 车机上没有长按应用图标的使用场景，这一页的排序 / 显隐配置纯属噪音。
+/// 置 false 即恢复入口（搜索索引条目需另行补回）。
+const bool kBydHideDesktopShortcut = true;
+
+/// BYD 分支：隐藏设置里的「震动反馈」整页（见 `_buildCategories`）。
+///
+/// 与 [kBydHapticsDisabled] 配套：那边把闸门关死，这里把入口摘掉——留着入口
+/// 等于给用户一堆按了没反应的开关。置 false 即恢复入口（搜索索引条目需另行补回）。
+const bool kBydHideHaptics = true;
 
 /// 设置类滑块统一的触感配置：**档位式**（discrete）而非连续式。
 ///
@@ -222,23 +231,18 @@ class _SettingsPageState extends State<SettingsPage>
   bool _uploadListeningDuration = true;
   // 「听歌统计记录」开关（默认开启：本地听歌统计入库，与云端链路无关）
   bool _listenStatsRecordingEnabled = true;
-  // 新版本提醒开关（默认开启，关闭后启动时不再查询 GitHub Release）
-  bool _updateReminderEnabled = true;
   // Android 桌面图标模式（取值见 AppIconService.variants，仅 Android 提供）
   String _appIcon = AppIconService.defaultMode;
-  // 上次已提醒的新版本号（形如 5.6.5，空串=无）。用于「更新最新版本」副标题提示。
-  String _pendingUpdateVersion = '';
   // 本地 API 服务器重启中（在线音乐区块显示加载态）
   bool _isRestarting = false;
   // 诊断日志导出进行中（关于区块显示加载态，防重复点击）
   bool _isExportingLogs = false;
-  bool _isCheckingWindowsUpdate = false;
   bool _isResettingSettings = false;
   bool _useDynamicColor = false;
   // 封面动态取色开关（与系统主题色独立、可叠加；开启时封面优先）
-  bool _useCoverSeedColor = false;
+  bool _useCoverSeedColor = true;
   // Apple Music 风格播放页开关（默认关闭，开启后用 AM 风格 FullPlayer）
-  bool _useAmStylePlayer = false;
+  bool _useAmStylePlayer = true;
   bool _useGaussianBlur = false;
   bool _useArtistPhotoBackground = false;
   int _artistPhotoInterval = 15;
@@ -283,16 +287,16 @@ class _SettingsPageState extends State<SettingsPage>
   // 部分设备 float 播放可能变速/变调，若不适应可在设置里关闭。
   bool _enable32bitOutput = false;
   // 长按封面进入/退出 Zen 模式开关（默认开启）
-  bool _zenCoverLongPress = true;
+  bool _zenCoverLongPress = false;
   // 专辑动态封面开关（主开关默认开启；移动网络子开关默认关闭）
   bool _dynamicAlbumCover = true;
   bool _dynamicAlbumCoverOnMobile = false;
   // 全屏播放器横屏自动隐藏系统栏开关（默认开启）
-  bool _landscapeImmersiveEnabled = true;
+  bool _landscapeImmersiveEnabled = false;
   // 宽屏（横屏/平板）播放详情页「横屏控制面板独立页」开关（默认关闭 = 常驻控制带）
   bool _landscapeDetachedControls = false;
   // 宽屏播放详情页「横屏左右对称分栏」开关（默认开启 = 左右栏 1:1；关闭 = 4:6）
-  bool _symmetricWidePane = true;
+  bool _symmetricWidePane = false;
   // 宽屏播放详情页「自定义宽屏边距」：开关关 = 自动（按屏宽比例，见
   // PlayerWidePane.gutter）；开 = 固定边距（0–48dp，0 为最小边距，挖孔机型
   // 仍会再叠加挖孔避让）。_widePaneMargin 只在开关开启时有意义；关闭时持久层
@@ -314,7 +318,7 @@ class _SettingsPageState extends State<SettingsPage>
   final GlobalKey _widePaneMarginValueKey = GlobalKey();
   // 顶栏「胶囊按钮收缩」开关（默认开启）：竖屏把睡眠定时 / 一起听与 ⋯ 合成一颗
   // 只露图标的胶囊。与上面的宽屏开关无关，两个方向各自独立生效。
-  bool _topBarPillCollapse = true;
+  bool _topBarPillCollapse = false;
   // 页签圆点位置开关（默认关闭）：关闭 = 圆点留在底部页签条（原形态），
   // 开启 = 竖屏顶栏中央那排圆点。只影响竖屏，宽屏圆点恒在右栏底部。
   bool _topBarTabDots = false;
@@ -464,7 +468,7 @@ class _SettingsPageState extends State<SettingsPage>
   // 一级页面是否也用悬浮底栏（false = 一级页面退回底部常驻条）：默认开启
   bool _secondaryPlayerOnPrimary = true;
   // 二级页面（及以后）是否收起底部导航栏：默认开启（隐藏底栏）
-  bool _hideNavBarOnSecondary = true;
+  bool _hideNavBarOnSecondary = false;
   // 封面流歌单源下拉条目。**必须是稳定实例**：M3EDropdownMenu.didUpdateWidget
   // 以列表同一性判断是否 setItems，每次 build 新建列表会触发 build 期间回调
   // 互递归（真机 ANR，2026-09-29，同类注释见 comments_view）；选中态由菜单
@@ -998,11 +1002,7 @@ class _SettingsPageState extends State<SettingsPage>
     await _settingsRepository.getSongDanmakuEnabled();
     final amLandscapeEdgeFade = await _settingsRepository
         .getAmLandscapeEdgeFade();
-    final updateReminderEnabled = await _settingsRepository
-        .getUpdateReminderEnabled();
     final appIcon = await _settingsRepository.getAppIconMode();
-    final pendingUpdateVersion = await _settingsRepository
-        .getUpdateLastNotifiedVersion();
     final desktopModeEnabled = await _settingsRepository
         .getDesktopModeEnabled();
     final predictiveBackEnabled = await _settingsRepository
@@ -1036,9 +1036,7 @@ class _SettingsPageState extends State<SettingsPage>
       _autoReceiveVip = autoReceiveVip;
       _uploadListeningDuration = uploadListeningDuration;
       _listenStatsRecordingEnabled = listenStatsRecordingEnabled;
-      _updateReminderEnabled = updateReminderEnabled;
       _appIcon = appIcon;
-      _pendingUpdateVersion = pendingUpdateVersion;
       // 桌面布局改为直读全局判定源，这里同步全局值而非本地字段。
       // 写全局源而不是仅记日志：app.dart 的启动同步可能尚未跑到
       // （或被其它入口抢先写过），本页读到持久化值时顺手校正一次，
@@ -1199,15 +1197,6 @@ class _SettingsPageState extends State<SettingsPage>
       case AudioFocusInterruptionMode.duckAndRestore:
         return '中断时降低音量，结束后恢复原音量';
     }
-  }
-
-  /// 新版本提醒开关：写入后下次启动生效（本次运行已排期的检查不撤销）。
-  Future<void> _setUpdateReminderEnabled(bool value) async {
-    AppHaptics.lightImpact(HapticCategory.control);
-    setState(() {
-      _updateReminderEnabled = value;
-    });
-    await _settingsRepository.setUpdateReminderEnabled(value);
   }
 
   /// 弹出桌面图标选择列表（仅 Android 渲染入口可达）。
@@ -1536,6 +1525,12 @@ class _SettingsPageState extends State<SettingsPage>
       level == SettingsLevel.overview
           ? ListView(
               key: _sectionListKey(level),
+              // 车机底部 Dock 避让：列表未设底部内边距，Dock 压住时会盖住
+              // 最后一项（设置页实测）。顶部内衬由 GlassFloatingHeader /
+              // 外层 SizedBox 负责，这里只补底部。
+              padding: EdgeInsets.only(
+                bottom: BydBottomClearance.activeClearance,
+              ),
               children: [
                 if (!kDesktopModeEnabled.value &&
                     !kTvBuild &&
@@ -1553,6 +1548,10 @@ class _SettingsPageState extends State<SettingsPage>
             )
           : ListView(
               key: _sectionListKey(level),
+              // 同上：只补底部 Dock 避让。
+              padding: EdgeInsets.only(
+                bottom: BydBottomClearance.activeClearance,
+              ),
               children: [
                 ListTileTheme(
                   contentPadding: const EdgeInsets.symmetric(
@@ -1610,6 +1609,10 @@ class _SettingsPageState extends State<SettingsPage>
         !kTvBuild &&
         level == SettingsLevel.overview;
     final Widget masterList = ListView(
+      // 车机底部 Dock 避让：左列同样会被 Dock 压住最后一项。
+      padding: EdgeInsets.only(
+        bottom: BydBottomClearance.activeClearance,
+      ),
       children: [
         if (showSearch && _searchQuery.trim().isNotEmpty)
           ..._buildSearchResults(colorScheme)
@@ -1647,6 +1650,8 @@ class _SettingsPageState extends State<SettingsPage>
                   top: glassAppBarFloats()
                       ? glassTopContentInset(context)
                       : glassTopContentInsetWithMask(context),
+                  // 车机底部 Dock 避让：右列详情同样补底部净空。
+                  bottom: BydBottomClearance.activeClearance,
                 ),
                 children: [
                   ListTileTheme(
@@ -1819,7 +1824,7 @@ class _SettingsPageState extends State<SettingsPage>
         SettingsSubpage(
           title: '导航与布局',
           icon: Icons.dashboard_outlined,
-          description: '底部导航栏标签、桌面布局与悬浮播放条',
+          description: '底部导航栏标签、宽屏双栏与悬浮播放条',
           builder: _buildShellLayoutSubpage,
         ),
         SettingsSubpage(
@@ -1919,7 +1924,8 @@ class _SettingsPageState extends State<SettingsPage>
     ),
     // 震动反馈：依赖 Android Vibrator，桌面端无对应硬件能力。紧跟「歌词」
     // 之后（用户要求的排布），归 interface 组才能渲染在歌词下方。
-    if (supportsHaptics)
+    // BYD 分支整页隐藏（[kBydHideHaptics]）：本车机马达不响应，见 app_haptics.dart。
+    if (supportsHaptics && !kBydHideHaptics)
       SettingsCategory(
         title: '震动反馈',
         icon: Icons.vibration,
@@ -1931,7 +1937,9 @@ class _SettingsPageState extends State<SettingsPage>
       title: '播放',
       icon: Icons.play_circle_outline,
       description: '音质、音效、播放行为与输出',
-      group: SettingsGroup.playback,
+      // BYD 分支：「播放」排在「界面与显示」组、紧跟「歌词」，与车机上的
+      // 常用顺序一致（上游归在「播放与音频」组）。
+      group: SettingsGroup.interface,
       subpages: [
         SettingsSubpage(
           title: '音质与输出',
@@ -1991,6 +1999,15 @@ class _SettingsPageState extends State<SettingsPage>
           ),
       ],
     ),
+    // 主页管理：BYD 分支挪到「界面与显示」组、排在「播放」后面
+    // （上游归在「应用与管理」组）。
+    SettingsCategory(
+      title: '主页管理',
+      icon: Icons.tab_outlined,
+      description: '主页标签显示与排序',
+      group: SettingsGroup.interface,
+      body: _buildTabManagementSection,
+    ),
     // 「设备」「应用」不再作为收纳容器：子项直接平铺到一级，少一次点击。
     // TV 构建：遥控器模式（正常构建不编入）
     if (kTvBuild)
@@ -2003,7 +2020,10 @@ class _SettingsPageState extends State<SettingsPage>
       ),
     // 桌面快捷方式：Android 应用图标长按快捷入口（quick_actions_android），
     // 归「应用与管理」组（与主页管理同组）。
-    if (supportsDesktopShortcut)
+    // BYD 分支整页隐藏（[kBydHideDesktopShortcut]）：车机上没有「长按图标」
+    // 的使用场景，这一页的排序 / 显隐配置纯属噪音。置 false 即恢复。
+    // 对应的搜索索引条目已从 settings_search_index.g.dart 手动移除。
+    if (supportsDesktopShortcut && !kBydHideDesktopShortcut)
       SettingsCategory(
         title: '桌面快捷方式',
         icon: Icons.bolt_outlined,
@@ -2012,30 +2032,20 @@ class _SettingsPageState extends State<SettingsPage>
         body: _buildDesktopShortcutSection,
       ),
     SettingsCategory(
-      title: '主页管理',
-      icon: Icons.tab_outlined,
-      description: '主页标签显示与排序',
-      group: SettingsGroup.app,
-      body: _buildTabManagementSection,
-    ),
-    SettingsCategory(
       title: 'AI 代理',
       icon: Icons.smart_toy_outlined,
       description: 'MCP 接口、访问令牌与只读模式',
       group: SettingsGroup.app,
       body: _buildAiAgentSection,
     ),
-    SettingsCategory(
-      title: '缓存与数据',
-      icon: Icons.storage_outlined,
-      description: '本地服务与数据维护',
-      group: SettingsGroup.app,
-      body: _buildCacheSection,
-    ),
+    // BYD 分支：「缓存与数据」不再独立成页，整块内容并进「关于」的版本组下面
+    // （见 `_buildAboutSection` 里对 `_buildCacheSection` 的调用）。
+    // 独立入口对车机是噪音：清缓存 / 修数据这类操作一辈子点不了几次，
+    // 占着一个一级条目只会把常用项挤下去。
     SettingsCategory(
       title: '关于',
       icon: Icons.info_outline,
-      description: '版本、帮助与许可',
+      description: '版本、缓存与数据、帮助与许可',
       group: SettingsGroup.app,
       body: _buildAboutSection,
     ),
@@ -6793,6 +6803,9 @@ class _SettingsPageState extends State<SettingsPage>
 
   /// 「屏幕与视频」三级子页：Zen 长按、横屏沉浸、常亮、MV 画中画与弹幕。
   Widget _buildScreenVideoSubpage(ColorScheme colorScheme) {
+    // 车机底部 Dock 避让高度：与「车机模式」页里的同名滑条共用同一个持久化值
+    // （CarModeProvider.dockClearanceDp），两处入口改的是同一份设置。
+    final carMode = context.watch<CarModeProvider>();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -6818,6 +6831,62 @@ class _SettingsPageState extends State<SettingsPage>
             // 全局标志即时同步：再次进入播放器或旋转屏幕即按新值应用系统栏
             kLandscapeImmersiveEnabled = value;
           },
+        ),
+        // 车机底部 Dock 避让：车联 Dock 是绘在 App 之上的系统悬浮窗、不产生
+        // WindowInsets，SafeArea 挡不住，只能按实测高度补偿。补偿后播放页的
+        // 上一首/播放/下一首、首页迷你播放条、列表底部一起上抬。
+        // 0 = 不避让；进入沉浸态（上面那个开关打开）时自动让位。
+        // search: dock 避让 车机 底部 遮挡 播放按钮 下一首 上移 抬高
+        ListTile(
+          leading: Icon(
+            Icons.vertical_align_bottom,
+            color: colorScheme.primary,
+          ),
+          title: const Text('底部 Dock 避让'),
+          subtitle: kTvBuild
+              ? RemoteSlider(
+                  value: carMode.dockClearanceDp,
+                  min: 0,
+                  max: kCarModeDockClearanceMax,
+                  divisions: kCarModeDockClearanceMax.round(),
+                  label: '${carMode.dockClearanceDp.round()}dp',
+                  onChanged: (value) => context
+                      .read<CarModeProvider>()
+                      .setDockClearance(value, persist: false),
+                  onChangeEnd: (value) =>
+                      context.read<CarModeProvider>().setDockClearance(value),
+                )
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      carMode.dockClearanceDp <= 0
+                          ? '不避让：车机 Dock 会压住播放按钮'
+                          : '整个界面上抬 ${carMode.dockClearanceDp.round()}dp，避开底部 Dock',
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    M3ESlider(
+                      decoration: const M3ESliderDecoration(
+                        haptic: M3EHapticFeedback.medium,
+                        hapticConfig: M3EHapticConfig.discrete(),
+                      ),
+                      value: carMode.dockClearanceDp,
+                      min: 0,
+                      max: kCarModeDockClearanceMax,
+                      divisions: kCarModeDockClearanceMax.round(),
+                      label: '${carMode.dockClearanceDp.round()}dp',
+                      onChanged: (value) => context
+                          .read<CarModeProvider>()
+                          .setDockClearance(value, persist: false),
+                      onChangeEnd: (value) => context
+                          .read<CarModeProvider>()
+                          .setDockClearance(value),
+                    ),
+                  ],
+                ),
         ),
         // search: 屏幕常亮 常亮 息屏
         AppSwitchTile(
@@ -7658,11 +7727,14 @@ class _SettingsPageState extends State<SettingsPage>
   }
 
   /// 缓存与数据（已并入原「在线音乐」二级页的内容）。
+  ///
+  /// BYD 分支起不再独立成页，由 `_buildAboutSection` 内联调用，
+  /// 所以这里的首个组标题不能带 `first: true`。
   Widget _buildCacheSection(ColorScheme colorScheme) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _buildGroupLabel('本地服务', colorScheme, first: true),
+        _buildGroupLabel('本地服务', colorScheme),
         // 原「在线音乐」页内容：本地 Rust 服务器状态与重启入口
         // search: 接口 本地服务器 api 在线音乐
         ListTile(
@@ -7820,39 +7892,42 @@ class _SettingsPageState extends State<SettingsPage>
     );
   }
 
+  /// 关于页「应用版本」的展示文案：**我们的版本（上游版本）**。
+  ///
+  /// 形如 `1.11.2（6.4.1）`：
+  /// - 前半段取自构建期 `APP_VERSION`（workflow 里是 `byd-<byd_version> (<pubspec>)`），
+  ///   剥掉 `byd-` 前缀与空格；
+  /// - 后半段是上游主程序版本，优先用 `PackageInfo`（真实安装包版本），
+  ///   取不到时退回构建期常量。
+  ///
+  /// 未注入 `APP_VERSION` 的本地调试构建里前半段为空，此时只显示上游版本，
+  /// 与历史行为一致。注意**版本比较仍用纯数字版本**（见 `currentVersion`），
+  /// 不能把带括号的文案喂给 `isNewerRelease`。
+  String _aboutVersionText() {
+    final upstream = _appVersion.isEmpty ? kBuildAppVersion : _appVersion;
+    final match = RegExp(
+      r'^byd-([^\s(]+)\s*\(([^)]*)\)\s*$',
+    ).firstMatch(kBuildAppVersion);
+    if (match == null) return upstream;
+    final ours = match.group(1) ?? '';
+    if (ours.isEmpty) return upstream;
+    return '$ours（$upstream）';
+  }
+
   /// 关于 section：版本（含构建期渲染引擎）→ 帮助 → 法律与许可。
   Widget _buildAboutSection(ColorScheme colorScheme) {
-    // _pendingUpdateVersion 存的是「上次提醒过的版本号」，是历史记录而非实时状态：
-    // 升级到更高版本后该值不会被清空，直接展示会一直谎报旧版本（如已装 6.3.0
-    // 却提示有 6.1.0 可用）。故展示前与当前版本比对，不比当前新即视为无更新。
-    final currentVersion = _appVersion.isEmpty ? kBuildAppVersion : _appVersion;
-    final pendingVersion = isNewerRelease(_pendingUpdateVersion, currentVersion)
-        ? _pendingUpdateVersion
-        : '';
+    // BYD 分支：更新检查整块移除（「新版本提醒」「更新最新版本」两项不再渲染）。
+    // 更新接口指向上游仓库，提示的版本号与包名都对不上，留着只会误导。
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // ① 版本：先看当前版本，再去更新
+        // ① 版本
         _buildGroupLabel('版本', colorScheme, first: true),
-        // search: 版本 检查更新
+        // search: 版本
         ListTile(
           title: const Text('应用版本'),
-          subtitle: Text(_appVersion.isEmpty ? kBuildAppVersion : _appVersion),
+          subtitle: Text(_aboutVersionText()),
           leading: const Icon(Icons.info_outline),
-        ),
-        // search: 更新 新版本 升级 upgrade 提醒
-        AppSwitchTile(
-          title: const Text('新版本提醒'),
-          subtitle: Text(
-            Platform.isWindows
-                ? '启动时检查并展示更新说明，可下载更新包后重启安装'
-                : '启动时检查 GitHub 发布的新版本，发现后提示一次',
-          ),
-          value: _updateReminderEnabled,
-          onChanged: (value) {
-            // ignore: discarded_futures
-            _setUpdateReminderEnabled(value);
-          },
         ),
         if (Platform.isAndroid) ...[
           // search: 图标 切换 桌面图标 图标列表 图标包 主题图标 单色 深色 红底 旧版
@@ -7866,35 +7941,6 @@ class _SettingsPageState extends State<SettingsPage>
             onTap: () => _showAppIconPicker(context),
           ),
         ],
-        // search: 更新
-        ListTile(
-          title: const Text('更新最新版本'),
-          subtitle: Text(
-            Platform.isWindows
-                ? (_isCheckingWindowsUpdate
-                      ? '正在检查 GitHub Release…'
-                      : (pendingVersion.isEmpty
-                            ? '检查并下载 Windows 更新'
-                            : '有新版 v$pendingVersion 可用，点击更新'))
-                : pendingVersion.isEmpty
-                ? 'https://github.com/zzyoxml/md3Music/releases'
-                : '有新版 v$pendingVersion 可用，点击前往下载',
-          ),
-          leading: const Icon(Icons.system_update_outlined),
-          trailing: Platform.isWindows
-              ? (_isCheckingWindowsUpdate
-                    ? const SizedBox.square(
-                        dimension: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Icon(Icons.refresh, size: 18))
-              : const Icon(Icons.open_in_new, size: 18),
-          onTap: _isCheckingWindowsUpdate
-              ? null
-              : (Platform.isWindows
-                    ? _checkWindowsUpdateManually
-                    : _openReleasesUrl),
-        ),
         // search: 官网 官方网站 主页 网站
         ListTile(
           title: const Text('官网'),
@@ -7944,6 +7990,9 @@ class _SettingsPageState extends State<SettingsPage>
           ),
           singleLineLandscape: true,
         ),
+        // BYD 分支：「缓存与数据」整块并到这里（紧接「当前渲染引擎」下面），
+        // 不再单独占一个一级条目。区块自带「本地服务」「存储维护」两个组标题。
+        _buildCacheSection(colorScheme),
         // ② 帮助
         _buildGroupLabel('帮助', colorScheme),
         // search: 教程 引导
@@ -8020,39 +8069,6 @@ class _SettingsPageState extends State<SettingsPage>
         ),
       ],
     );
-  }
-
-  Future<void> _openReleasesUrl() async {
-    const url = 'https://github.com/zzyoxml/md3Music/releases';
-    final uri = Uri.parse(url);
-    if (await canLaunchUrl(uri)) {
-      await launchUrl(uri, mode: LaunchMode.externalApplication);
-    }
-  }
-
-  Future<void> _checkWindowsUpdateManually() async {
-    if (_isCheckingWindowsUpdate) return;
-    setState(() => _isCheckingWindowsUpdate = true);
-    try {
-      final release = await WindowsUpdateService.instance.checkForUpdate(
-        manual: true,
-      );
-      if (!mounted) return;
-      if (release == null) {
-        showToast('当前已是最新版本，或暂时无法连接发布服务器', long: true);
-        return;
-      }
-      await showWindowsUpdateDialog(
-        context,
-        release,
-        onExitForUpdate: finishWindowsAppExit,
-      );
-      if (mounted) {
-        setState(() => _pendingUpdateVersion = release.version);
-      }
-    } finally {
-      if (mounted) setState(() => _isCheckingWindowsUpdate = false);
-    }
   }
 
   /// 导出诊断日志：Android 走系统分享面板；Windows 便携版直接保存到「下载」目录。

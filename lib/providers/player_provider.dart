@@ -1056,6 +1056,9 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
     if (_position == value) return;
     _position = value;
     positionNotifier.value = value;
+    // 位置真的推进了 = 这一刻还在播（或用户刚拖了进度）。续播时限从
+    // 「最后一次推进」算起：暂停后位置流停发，时间戳自然停在中断那一刻。
+    _lastActiveAt = DateTime.now();
   }
 
   double get speed => _speed;
@@ -1492,6 +1495,27 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
   int _restoreMemorySettingsGeneration = 0;
   // 保存防抖计时器：避免 positionStream 每 200ms 都写磁盘
   Timer? _saveDebounce;
+
+  /// 「继续上次播放」的有效期。
+  ///
+  /// 中断播放超过这个时长后，旧队列不再当作「刚才那首歌的延续」：
+  /// 冷启动时由 [consumeStaleRestore] 交给上层换一份新的发现列表，
+  /// 后台挂久了回前台则由 [claimStaleSession] 就地替换。
+  ///
+  /// 一小时是个折中：停车买杯咖啡、接个电话回来，队列还在；停一晚上
+  /// 第二天上车，昨天的推荐流已经不合适了（而且里面可能有点过踩的歌）。
+  static const Duration staleSessionLimit = Duration(hours: 1);
+
+  /// 最近一次「有播放活动」的时刻（内存镜像）。
+  ///
+  /// 落盘版本见 `PlayerStateRepository` 游标里的 `savedAt`；两者同源，
+  /// 冷启动从落盘值恢复，运行期由 [_updatePosition] 在每次位置推进时刷新。
+  DateTime _lastActiveAt = DateTime.now();
+
+  /// 冷启动恢复出的队列已被判定过期：队列照常读回（断网时这是唯一能播的
+  /// 内容），但上层应当尽快拉一份新列表覆盖它。由 [consumeStaleRestore]
+  /// 消费一次。
+  bool _staleRestorePending = false;
 
   PlayerProvider({
     Duration audioSourceLoadTimeout = kAudioSourceLoadDeadline,
@@ -2294,6 +2318,20 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
         return;
       }
 
+      // 续播时限：中断超过 [staleSessionLimit] 就不再算「刚才那首歌的延续」。
+      // 仍然照常恢复（未登录 / 断网时这是唯一能播的内容，比空白播放器强），
+      // 只把「该换新列表」记下来 —— 拉网络列表需要 KugouProvider，那层
+      // 上下文在 StartupAutoPlay 里，播放器自己不该依赖它。
+      final DateTime? lastActiveAt = state.lastActiveAt;
+      if (lastActiveAt != null &&
+          DateTime.now().difference(lastActiveAt) > staleSessionLimit) {
+        _staleRestorePending = true;
+      } else {
+        // 读不到时间戳（旧版数据）按「刚刚」处理：升级后第一次启动不该
+        // 平白丢掉用户的队列，等下一次落盘就把 savedAt 补上了。
+        _lastActiveAt = lastActiveAt ?? DateTime.now();
+      }
+
       _currentSong = state.currentSong;
       // 冷启动恢复出上次播放的歌：标记让 MiniPlayer 首次出现直接满显示、不弹入场动画
       if (_currentSong != null) kMiniPlayerSkipNextEntrance = true;
@@ -2353,6 +2391,12 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
       if (result.succeeded) {
         _updatePosition(state.position);
       }
+      // 上面几次 _updatePosition 会把活动时间刷成「现在」——那是装载动作，
+      // 不是播放活动。覆回持久化的真实值，让续播时限继续按真实中断时刻算，
+      // 否则「打开 App 看一眼又切后台」会白白把 1 小时重新计时。
+      if (!_staleRestorePending && lastActiveAt != null) {
+        _lastActiveAt = lastActiveAt;
+      }
       // 冷启动恢复完成即下发一次媒体通知元数据（含封面）。此前首次下发要等
       // playingStream/切歌事件，封面加载完全依赖当时的临时网络下载，在线封面
       // 偶发下载失败就空到下一次事件。与 restorePlaybackSnapshot 同式：恢复
@@ -2362,6 +2406,39 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
       _updateNotification();
       notifyListeners();
     } catch (e) {}
+  }
+
+  /// 取用「冷启动恢复出的队列已过期」这一次性信号。
+  ///
+  /// 调用方（[StartupAutoPlay]）拿到 true 就去拉一份新的发现列表覆盖旧队列。
+  /// 只返回一次：避免每个读状态的地方都触发一遍换列表。
+  bool consumeStaleRestore() {
+    if (!_staleRestorePending) return false;
+    _staleRestorePending = false;
+    // 同步推进活动时间：这条路径和 [claimStaleSession] 是同一个中断的两种
+    // 入口（冷启动 / 回前台），谁先处理都行，但不能处理两次。
+    _lastActiveAt = DateTime.now();
+    return true;
+  }
+
+  /// 判定并「认领」一次后台挂太久的过期会话，供回前台时调用。
+  ///
+  /// 认领即把活动时间推到当下：同一次中断只换一次列表 —— resumed 会被
+  /// 弹窗收起、下拉通知栏、切输入法等各种场景反复触发，不认领就会连环
+  /// 拉网络列表（而且每次都打断用户正在做的事）。
+  ///
+  /// **正在播不算中断**：车机放一晚上歌，第二天早上回来队列照旧，不该
+  /// 突然换列表。判定因此只看 [isPlaying]，不看 App 在后台待了多久。
+  bool claimStaleSession() {
+    if (_isPlaying) return false;
+    if (_currentSong == null && _playlist.isEmpty) return false;
+    if (DateTime.now().difference(_lastActiveAt) <= staleSessionLimit) {
+      return false;
+    }
+    _lastActiveAt = DateTime.now();
+    // 这次中断已由本路径处理，别让冷启动那条路再补一次新列表。
+    _staleRestorePending = false;
+    return true;
   }
 
   /// 游标保存节流间隔：播放中每 5s 落盘一次播放位置，直接杀后台最多丢
@@ -4701,6 +4778,10 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
     // 传入；语音点歌 / FM / 每日推荐等其余调用点不传即清除标记
     // （详见 [_playingSourcePlaylistId]）。
     String? playingSourcePlaylistId,
+    // 装完队列要不要直接响。false 用于「只把队列换掉、等用户自己点播放」
+    // 的场景（续播超时后换新列表，而用户关着启动自动播放）：音源照样装载
+    // 到开头，只是不 play，用户点一下就从第一首开始。
+    bool autoPlay = true,
   }) async {
     if (songs.isEmpty) return;
     // 过滤 Live/现场——起播点校正（同 playPlaylist，门控之前）
@@ -4766,7 +4847,11 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
         notifyListeners();
 
         if (_audioService != null) {
-          await _setUrlAndPlay(fileUri, playbackRequest: playbackRequest);
+          await _setUrlAndPlay(
+            fileUri,
+            playbackRequest: playbackRequest,
+            playAfter: autoPlay,
+          );
         }
       } else {
         await _ensureApiServerReady();
@@ -4799,7 +4884,11 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
           notifyListeners();
 
           if (_audioService != null) {
-            await _setUrlAndPlay(result.url, playbackRequest: playbackRequest);
+            await _setUrlAndPlay(
+              result.url,
+              playbackRequest: playbackRequest,
+              playAfter: autoPlay,
+            );
           }
 
           // 可选扩展：播放源开始后回调（默认关闭）

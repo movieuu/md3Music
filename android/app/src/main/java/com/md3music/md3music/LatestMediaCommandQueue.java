@@ -9,10 +9,13 @@ final class LatestMediaCommandQueue {
     static final class Command {
         final String method;
         final long id;
+        /** 附加参数（语音点歌的 query）；普通媒体键为 null。 */
+        final String payload;
 
-        Command(String method, long id) {
+        Command(String method, long id, String payload) {
             this.method = method;
             this.id = id;
+            this.payload = payload;
         }
     }
 
@@ -21,7 +24,12 @@ final class LatestMediaCommandQueue {
 
     /** 入队并判断调用方是否需要启动唯一的派发线程。 */
     synchronized boolean offer(String method) {
-        pending = new Command(method, NEXT_COMMAND_ID.incrementAndGet());
+        return offer(method, null);
+    }
+
+    /** 带附加参数入队（playFromSearch 需要把 query 带到 Dart）。 */
+    synchronized boolean offer(String method, String payload) {
+        pending = new Command(method, NEXT_COMMAND_ID.incrementAndGet(), payload);
         if (inFlight) return false;
         inFlight = true;
         return true;

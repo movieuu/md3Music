@@ -58,6 +58,13 @@ class MediaNotificationService {
   // 线控耳机媒体键映射的独立播放 / 暂停命令（原生端唤醒播放下发）
   static void Function()? onPlay;
   static void Function()? onPause;
+
+  /// 车机语音「播放音乐 / 随便放首歌」：原生侧把 AUTOVOICE_PLAY_RANDOM /
+  /// AUTOVOICE_RECOMMEND 以及「泛词点播」都转成这条命令。
+  ///
+  /// 与 [onPlay] 的区别：onPlay 只会 resume 当前曲，空队列上是空操作；
+  /// 这一条要负责「没歌就随便起播一首」。
+  static void Function()? onPlayRandom;
   // 来自通知栏桌面歌词按钮
   static void Function()? onToggleDesktopLyric;
   static void Function()? onToggleFavorite;
@@ -156,6 +163,14 @@ class MediaNotificationService {
           return _mediaCommandAckRouter.dispatch(
             _commandIdFromArguments(call.arguments),
             onPlay,
+          );
+        // 车机语音「播放音乐 / 随便放首歌」：没有具体目标，由 Dart 决定是续播还是
+        // 从发现电台起播（见 VoiceSearchBridge.playRandom）。与 play 同一套 ack
+        // 口径——原生只关心「已受理」，真正起播是异步的。
+        case 'playRandom':
+          return _mediaCommandAckRouter.dispatch(
+            _commandIdFromArguments(call.arguments),
+            onPlayRandom,
           );
         case 'pause':
           // just_audio fork 从 Media3 onPlayerCommandRequest 转来的同步暂停没有

@@ -2,13 +2,19 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'mcp_confirmation.dart';
 import 'mcp_jsonrpc.dart';
+import 'mcp_remote_ui.dart';
 
 /// MCP Streamable HTTP 传输层。
 ///
 /// 端点固定 `/mcp`：`POST` 处理 JSON-RPC；`GET`（带会话头）打开 SSE 下行；
 /// `DELETE`（带会话头）注销会话并断流；`OPTIONS` → 204 + CORS。
 /// 会话由 `initialize` 建立并经 `Mcp-Session-Id` 响应头下发。
+///
+/// 另有两个不属于 MCP 协议的辅助端点，供车机内置的「手机遥控网页」使用：
+/// - `GET /` 吐出 [mcpRemoteControlHtml]（页面本身不含令牌，无需鉴权）
+/// - `POST /pair` 在车机上弹确认框，允许后把令牌下发给手机
 class McpHttpServer {
   HttpServer? _server;
 
@@ -20,6 +26,14 @@ class McpHttpServer {
 
   bool get isRunning => _server != null;
 
+  /// 配对确认中枢（`POST /pair` 用）。未注入时配对接口直接 503，
+  /// 页面仍可打开，只是要手动粘贴令牌。
+  McpConfirmationBroker? _confirmations;
+
+  /// 配对互斥与冷却（见 `_handle` 里的 `/pair` 分支）。
+  bool _pairInFlight = false;
+  DateTime? _pairCooldownUntil;
+
   /// 启动。端口被占用时依次尝试 port+1..port+4，全部失败抛 [StateError]。
   Future<int> start({
     required McpDispatcher dispatcher,
@@ -27,8 +41,10 @@ class McpHttpServer {
     required bool bindLan,
     required String token,
     required bool requireAuth,
+    McpConfirmationBroker? confirmations,
   }) async {
     await stop();
+    _confirmations = confirmations;
     HttpServer? bound;
     StateError? lastError;
     for (var i = 0; i < 5; i++) {
@@ -59,6 +75,8 @@ class McpHttpServer {
   Future<void> stop() async {
     final server = _server;
     _server = null;
+    _pairInFlight = false;
+    _pairCooldownUntil = null;
     for (final id in _sessions.keys.toList(growable: false)) {
       await _closeSession(id);
     }
@@ -103,6 +121,63 @@ class McpHttpServer {
 
     if (req.method == 'OPTIONS') {
       response.statusCode = HttpStatus.noContent;
+      await response.close();
+      return;
+    }
+
+    // 手机遥控页面：页面本身不含令牌，谁都能拿到 HTML 也无所谓——真正的
+    // 控制仍然要带 Bearer 调 /mcp。这样手机连上局域网就能直接打开，不用
+    // 手抄 URL 里的密钥。
+    if (req.uri.path == '/' && req.method == 'GET') {
+      response.statusCode = HttpStatus.ok;
+      response.headers.contentType =
+          ContentType('text', 'html', charset: 'utf-8');
+      response.headers.set('Cache-Control', 'no-store');
+      response.write(mcpRemoteControlHtml);
+      await response.close();
+      return;
+    }
+
+    // 配对：车机弹一次确认框，点「允许」才把令牌下发。超时/拒绝一律 403。
+    if (req.uri.path == '/pair' && req.method == 'POST') {
+      final broker = _confirmations;
+      if (broker == null) {
+        await _writeJsonRpcError(response, HttpStatus.serviceUnavailable,
+            const JsonRpcError(-32000, 'Pairing unavailable'));
+        return;
+      }
+      // 同一时刻只允许一次配对；被拒后冷却 20 秒。否则局域网里任何人反复
+      // POST 就能让车机屏幕一直弹框（拒绝一次立刻再弹一次）。
+      final now = DateTime.now();
+      final until = _pairCooldownUntil;
+      if (_pairInFlight || (until != null && now.isBefore(until))) {
+        await _writeJsonRpcError(response, HttpStatus.tooManyRequests,
+            const JsonRpcError(-32000, 'Pairing busy'));
+        return;
+      }
+      _pairInFlight = true;
+      bool ok;
+      try {
+        ok = await broker.confirm(
+          '手机遥控配对',
+          '局域网内有设备想连接车机，配对后可遥控播放/暂停/切歌。'
+              '如果不是你本人在操作，请点「拒绝」。',
+        );
+      } finally {
+        _pairInFlight = false;
+      }
+      if (!ok) {
+        _pairCooldownUntil = DateTime.now().add(const Duration(seconds: 20));
+        await _writeJsonRpcError(response, HttpStatus.forbidden,
+            const JsonRpcError(-32000, 'Pairing denied'));
+        return;
+      }
+      response.statusCode = HttpStatus.ok;
+      response.headers.contentType = ContentType.json;
+      response.write(jsonEncode(<String, Object?>{
+        'token': token,
+        'port': port,
+      }));
       await response.close();
       return;
     }

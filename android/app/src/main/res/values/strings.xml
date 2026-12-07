@@ -26,5 +26,7 @@
     <string name="shortcut_favorites">我的收藏</string>
     <string name="shortcut_recognition">听歌识曲</string>
     <string name="shortcut_search">搜索</string>
-    <string name="app_name">MD3Music</string>
+    <!-- BYD 车机分支：显示名改为「汽水音乐」，小迪语音「打开汽水音乐」按应用名匹配，
+         「MD音乐」这种英文+中文混排在车机语音侧识别不稳。包名仍走网易云白名单身份。 -->
+    <string name="app_name">汽水音乐</string>
 </resources>

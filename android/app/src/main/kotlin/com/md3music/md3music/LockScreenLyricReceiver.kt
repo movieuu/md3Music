@@ -30,6 +30,11 @@ class LockScreenLyricReceiver : BroadcastReceiver() {
         val action = intent?.action
         // 熄屏（准备锁屏）或亮屏（在锁屏上显示）都触发，双保险
         if (action != Intent.ACTION_SCREEN_OFF && action != Intent.ACTION_SCREEN_ON) return
+        // 小迪的第三方音乐注册表在车机重启/清数据后会丢；亮屏是最高频的
+        // 自愈时机（复用本动态接收器，不需要额外的静态广播）。
+        if (action == Intent.ACTION_SCREEN_ON) {
+            BydVoiceBridge.register(context.applicationContext)
+        }
         android.util.Log.i("LockScreenLyric",
             "$action received, isNowPlaying=${AudioPlaybackService.isNowPlaying}")
         if (!AudioPlaybackService.isNowPlaying) return

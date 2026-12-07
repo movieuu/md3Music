@@ -48,7 +48,11 @@ class AppIconService {
   );
 
   /// 默认图标模式（清单里唯一 `android:enabled="true"` 的 alias）。
-  static const String defaultMode = 'modern';
+  ///
+  /// BYD 分支：默认用「旧版图标（紫底音符）」—— 清单里 enabled 的就是
+  /// `LauncherLegacyIcon`。必须与清单保持一致，否则启动回放 `setIcon(...)`
+  /// 会把桌面图标换成 modern，而桌面上的快捷方式仍指向旧 alias。
+  static const String defaultMode = 'legacy';
 
   /// 全部可选图标，顺序即设置页列表的顺序。
   static const List<AppIconVariant> variants = <AppIconVariant>[

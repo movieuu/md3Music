@@ -163,7 +163,8 @@ class SettingsRepository {
   // 伴唱伴奏来源（'online' = 在线伴奏 / 'on_device' = 端侧分离；默认在线）
   static const String _keyAccompanySource = 'settings_accompany_source';
 
-  /// 新版本提醒开关：启动时检查 GitHub Release，发现新版本 toast 提醒。默认开启。
+  /// 新版本提醒开关的存储键（BYD 分支已停用：读取恒返回 false，见
+  /// [getUpdateReminderEnabled]；写入接口保留只为兼容旧调用方）。
   static const String _keyUpdateReminderEnabled =
       'settings_update_reminder_enabled';
 
@@ -435,7 +436,7 @@ class SettingsRepository {
 
   Future<bool> getHideNavBarOnSecondaryPages() async {
     final prefs = await SharedPreferences.getInstance();
-    return prefs.getBool(hideNavBarOnSecondaryPreferenceKey) ?? true;
+    return prefs.getBool(hideNavBarOnSecondaryPreferenceKey) ?? false;
   }
 
   Future<void> setHideNavBarOnSecondaryPages(bool enabled) async {
@@ -603,10 +604,15 @@ class SettingsRepository {
     await prefs.setBool(_keyAutoPlay, autoPlay);
   }
 
-  /// 新版本提醒开关（默认开启）。关闭后启动时不再查询 Release。
+  /// 新版本提醒开关。
+  ///
+  /// BYD 分支：恒返回 false —— 关于页已把「新版本提醒 / 更新最新版本」整块移除，
+  /// 更新检查接口又指向上游仓库（版本号与包名都对不上），必须彻底停掉。
+  /// 这里恒关而不是只改默认值，是因为老设备 SharedPreferences 里可能存过 true，
+  /// 只改默认值不会生效，启动检查仍会跑并弹出误导性提示。
+  /// 恢复上游行为时把本方法改回读 `_keyUpdateReminderEnabled`。
   Future<bool> getUpdateReminderEnabled() async {
-    final prefs = await SharedPreferences.getInstance();
-    return prefs.getBool(_keyUpdateReminderEnabled) ?? true;
+    return false;
   }
 
   Future<void> setUpdateReminderEnabled(bool enabled) async {
@@ -1783,7 +1789,7 @@ class SettingsRepository {
   /// 横屏/宽屏左右分栏是否对称（1:1）。未设置时默认开启。
   Future<bool> getSymmetricWidePane() async {
     final prefs = await SharedPreferences.getInstance();
-    return prefs.getBool(symmetricWidePanePreferenceKey) ?? true;
+    return prefs.getBool(symmetricWidePanePreferenceKey) ?? false;
   }
 
   Future<void> setSymmetricWidePane(bool value) async {
@@ -1842,7 +1848,7 @@ class SettingsRepository {
   /// 竖屏顶栏尾部是否收缩成图标胶囊。未设置时默认开启。
   Future<bool> getTopBarPillCollapse() async {
     final prefs = await SharedPreferences.getInstance();
-    return prefs.getBool(topBarPillCollapsePreferenceKey) ?? true;
+    return prefs.getBool(topBarPillCollapsePreferenceKey) ?? false;
   }
 
   Future<void> setTopBarPillCollapse(bool value) async {
@@ -2326,7 +2332,7 @@ class SettingsRepository {
   /// 长按封面进入/退出 Zen 模式开关，默认开启。
   Future<bool> getZenCoverLongPress() async {
     final prefs = await SharedPreferences.getInstance();
-    return prefs.getBool(_keyZenCoverLongPress) ?? true;
+    return prefs.getBool(_keyZenCoverLongPress) ?? false;
   }
 
   Future<void> setZenCoverLongPress(bool value) async {
@@ -2338,7 +2344,7 @@ class SettingsRepository {
   /// 全屏播放器横屏自动沉浸（隐藏状态栏/导航栏）开关，默认开启。
   Future<bool> getLandscapeImmersiveEnabled() async {
     final prefs = await SharedPreferences.getInstance();
-    return prefs.getBool(_keyLandscapeImmersive) ?? true;
+    return prefs.getBool(_keyLandscapeImmersive) ?? false;
   }
 
   Future<void> setLandscapeImmersiveEnabled(bool value) async {

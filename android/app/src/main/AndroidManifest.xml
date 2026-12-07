@@ -19,6 +19,8 @@
          否则 targetSDK 35 在 Android 15/16 上 startForeground 抛 SecurityException；
          低版本不认识此权限名会自动忽略，声明无害 -->
     <uses-permission android:name="com.android.permission.PROJECT_MEDIA" />
+    <!-- 比亚迪 DiLink 小迪语音能力声明（与 ddMusic 一致；非 BYD 设备忽略此权限） -->
+    <uses-permission android:name="android.permission.BYDAUTO_INSTRUMENT_COMMON" />
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" />
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />
@@ -92,7 +94,7 @@
         <activity-alias
             android:name=".LauncherModernIcon"
             android:targetActivity=".MainActivity"
-            android:enabled="true"
+            android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_launcher"
             android:label="@string/app_name">
@@ -104,7 +106,7 @@
         <activity-alias
             android:name=".LauncherLegacyIcon"
             android:targetActivity=".MainActivity"
-            android:enabled="false"
+            android:enabled="true"
             android:exported="true"
             android:icon="@drawable/ic_launcher_legacy_cropped"
             android:label="@string/app_name">
@@ -157,6 +159,38 @@
             android:enabled="true">
             <intent-filter>
                 <action android:name="android.intent.action.MEDIA_BUTTON" />
+            </intent-filter>
+        </receiver>
+        <!-- 比亚迪小迪语音：点歌广播 + 酷我车机媒体键协议。
+             不监听 android.intent.action.MEDIA_BUTTON，避免与上面的线控接收器重复处理。 -->
+        <receiver
+            android:name=".BydVoiceReceiver"
+            android:exported="true"
+            android:enabled="true">
+            <intent-filter>
+                <action android:name="com.byd.action.AUTOVOICE_SEARCH" />
+                <action android:name="com.byd.action.AUTOVOICE_SEARCH_PLUS" />
+                <action android:name="com.byd.action.AUTOVOICE_PLAY_RANDOM" />
+                <action android:name="com.byd.action.AUTOVOICE_PLAY_FAVORITE" />
+                <action android:name="com.byd.action.AUTOVOICE_PLAY_LATELY" />
+                <action android:name="com.byd.action.AUTOVOICE_PLAY_DOWNLOAD" />
+                <action android:name="com.byd.action.AUTOVOICE_RECOMMEND" />
+                <action android:name="com.byd.action.AUTOVOICE_JUMP_TO" />
+                <action android:name="cn.kuwo.kwmusicauto.action.MEDIA_BUTTON" />
+                <action android:name="cn.kuwo.kwmusicauto.action.STARTAPP" />
+                <action android:name="cn.kuwo.kwmusicauto.action.JUMP" />
+                <!-- 「播放音乐」家族：小迪对第三方音乐 App 派的是这一套（不是
+                     AUTOVOICE_*）。此前缺这几条，广播到不了本进程 —— 语音说
+                     「播放音乐 / 随便放首歌」完全没反应，连提示都没有。 -->
+                <action android:name="cn.kuwo.kwmusicauto.action.PLAY_MUSIC" />
+                <action android:name="cn.kuwo.kwmusicauto.action.SEARCH_MUSIC" />
+                <action android:name="cn.kuwo.kwmusicauto.action.RANDOM_PLAY_MUSIC" />
+                <action android:name="cn.kuwo.kwmusicauto.action.OPEN_FAVORITE_MUSIC" />
+                <action android:name="cn.kuwo.kwmusicauto.action.vip.PLAY_ALL_MUSIC" />
+                <action android:name="cn.kuwo.kwmusicauto.action.PLAY_MUSIC_BY_TYPE" />
+                <action android:name="cn.kuwo.kwmusicauto.action.PLAY_MUSIC_INDEX" />
+                <action android:name="cn.kuwo.kwmusicauto.action.PLAY_ALBUM" />
+                <action android:name="cn.kuwo.kwmusicauto.action.SEARCH_AND_PLAY_MUSIC_BY_SONGLISTID" />
             </intent-filter>
         </receiver>
         <!-- 方案B阶段1：媒体3会话承载服务，渲染系统 now playing 通知。
@@ -304,5 +338,7 @@
         <!-- Lyrico 外部编辑：Android 11+ 包可见性限制下，声明后
              packageManager.getPackageInfo / resolveActivity 才能识别该包 -->
         <package android:name="com.lonx.lyrico"/>
+        <!-- BYD 车机判定：PackageManager 查询 com.byd.autovoice 需要声明可见性 -->
+        <package android:name="com.byd.autovoice"/>
     </queries>
 </manifest>

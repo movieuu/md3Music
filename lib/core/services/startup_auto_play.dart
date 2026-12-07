@@ -229,6 +229,60 @@ class StartupAutoPlay {
     await PersonalFmWidgetActions.playSong(kugou, player, stationIndex, songs.first);
   }
 
+  /// 冷启动时处理「上次播放中断太久」的旧队列。
+  ///
+  /// 必须在 [maybeAutoPlay] **之前**跑：先决定队列要不要换，再决定要不要
+  /// 自动播。两者串行的另一个原因是一起听恢复可能自己起播（见 app.dart 的
+  /// 调用点注释），并发会互相顶掉播放目标。
+  ///
+  /// 与「启动自动播放」开关的关系分两半：**换队列与开关无关**（旧队列已被
+  /// 判作废，不换就等于让用户继续听昨天那份）；**要不要立刻响看开关**
+  /// （关着就只换队列，等他点播放）。车机上这个开关默认是关的，所以
+  /// 「不自动播」是常态路径，不是边缘情况。
+  ///
+  /// 返回是否真的换成了新列表。失败时内存里的旧队列保持原样，用户手动点
+  /// 播放仍能听到歌（降级路径），不会有任何弹窗。
+  static Future<bool> refreshStaleRestoreIfNeeded({
+    required KugouProvider kugou,
+    required PlayerProvider player,
+  }) async {
+    try {
+      await player.audioReady;
+      // 已经响着（一起听恢复 / 外部音频唤起）：不是「中断」，别动它。
+      if (player.isPlaying) return false;
+      if (!player.consumeStaleRestore()) return false;
+      final autoPlay = await SettingsRepository().getStartupAutoPlayEnabled();
+      return await playFreshDiscover(kugou, player, autoPlay: autoPlay);
+    } catch (e) {
+      debugPrint('[StartupAutoPlay] 过期会话换新失败: $e');
+      return false;
+    }
+  }
+
+  /// 拉一份全新的「首页发现」列表并起播，返回是否真的建立了播放。
+  ///
+  /// 两处共用：冷启动时旧队列被判过期（见 [PlayerProvider.consumeStaleRestore]）、
+  /// 以及后台挂久了回前台（见 [PlayerProvider.claimStaleSession]）。
+  /// 全失败静默 —— 换列表是后台行为，不该用弹窗打断用户。
+  ///
+  /// [autoPlay] 为 false 时只换队列不发声：用户关着「启动自动播放」，
+  /// 就不该在打开 App 时突然响。音源仍装载到开头，他点一下播放即可。
+  static Future<bool> playFreshDiscover(
+    KugouProvider kugou,
+    PlayerProvider player, {
+    bool autoPlay = true,
+  }) async {
+    try {
+      await _playHomeDiscover(kugou, player, autoPlay: autoPlay);
+      // play* 系列对解析失败的处理是「停在原地 + 报 resolveError」而非抛异常，
+      // 所以成功与否只能回到播放器身上看。
+      return player.currentSong != null;
+    } catch (e) {
+      debugPrint('[StartupAutoPlay] 换新发现失败: $e');
+      return false;
+    }
+  }
+
   /// 刷歌推荐。
   ///
   /// 顺序与发现页 `_play(index)`（discover_page.dart）完全一致，两条都是踩出来的：
@@ -243,12 +297,13 @@ class StartupAutoPlay {
   /// 接管（它不依赖 UI，生命周期跟 App 走，冷启动场景正好合适）。
   static Future<void> _playHomeDiscover(
     KugouProvider kugou,
-    PlayerProvider player,
-  ) async {
+    PlayerProvider player, {
+    bool autoPlay = true,
+  }) async {
     await kugou.getHomeDiscover();
     final songs = kugou.homeDiscoverSongsAsSongs;
     if (songs.isEmpty) return;
-    await player.playOnlinePlaylist(songs, 0);
+    await player.playOnlinePlaylist(songs, 0, autoPlay: autoPlay);
     final refill = HomeDiscoverRefill.arm(kugou, player);
     if (refill == null) return;
     await refill.append();

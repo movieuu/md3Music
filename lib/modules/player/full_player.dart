@@ -13,6 +13,7 @@ import 'package:m3e_core/m3e_core.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/widgets/byd_bottom_clearance.dart';
 import '../../core/build_flags.dart';
 import '../../core/fx/waves/wave_reveal.dart';
 import '../../core/platform_capabilities.dart';
@@ -57,6 +58,7 @@ import '../coverflow/coverflow_page.dart';
 import '../listen_together/widgets/listen_together_trailing.dart';
 import '../settings/equalizer_settings_page.dart';
 import '../library/song_match_sheet.dart';
+import '../personal_fm/personal_fm_core.dart';
 import '../sheet/song_sheet_sheet.dart';
 import '../sound/sounds_page.dart';
 import 'artist_photo_background.dart';
@@ -1146,11 +1148,14 @@ class _FullPlayerState extends State<FullPlayer>
     }
   }
 
-  /// 频谱降级到模拟模式时的通知回调
+  /// 频谱降级到模拟模式时的通知回调。
+  ///
+  /// BYD 分支起不再弹提示：实时采集拿不到就自动转模拟，对播放和观感都没影响，
+  /// 而冷启动、切歌、切前后台都可能各命中一次，弹出来纯是噪音。降级状态在菜单
+  /// 副标题里本来就写着（「已开启 · 模拟模式」），所以这里只负责把它刷新出来。
   void _onSpectrumSimulated() {
     if (!mounted) return;
     if (SpectrumService.instance.simulatedNotifier.value) {
-      showToast('实时频谱暂不可用，已切换到模拟模式', long: true);
       setState(() {}); // 刷新菜单 subtitle
     }
   }
@@ -2588,6 +2593,9 @@ class _FullPlayerState extends State<FullPlayer>
   ) {
     // 横屏/竖屏 edgeToEdge 模式：底部需要额外 padding 避免被导航栏遮挡
     final bottomPadding = MediaQuery.of(context).viewPadding.bottom + 8;
+    // 左栏（封面/曲名/进度尺/传输行）是垂直居中、不锚底的：抬 MediaQuery 只会
+    // 让居中盒变矮，内容不会整体上移。这里单独读车机 Dock 避让值补进左栏底部。
+    final dockInset = BydBottomClearance.activeClearance;
     // 横屏 + 写真背景开启时，写真已铺满全屏作为背景，隐藏左侧封面避免视觉重复。
     // 关闭写真背景或 Zen 模式时恢复显示封面。
     // 写真实际无图时（_photoBgHasImages=false）也恢复显示封面，避免封面消失。
@@ -2670,9 +2678,11 @@ class _FullPlayerState extends State<FullPlayer>
                       // 不足时按 coverSize 缩小，不再反过来限制曲名宽度。
                       // 纵向居中令上下留白相等。
                       return Padding(
-                        padding: EdgeInsets.symmetric(
-                          horizontal: gutter,
-                          vertical: gutter,
+                        padding: EdgeInsets.only(
+                          left: gutter,
+                          right: gutter,
+                          top: gutter,
+                          bottom: gutter + dockInset,
                         ),
                         child: AnimatedBuilder(
                           // Zen 淡出途中逐帧重算封面边长（见下方 chrome 的折算）。
@@ -2996,6 +3006,9 @@ class _FullPlayerState extends State<FullPlayer>
   ) {
     // 横屏/竖屏 edgeToEdge 模式：底部需要额外 padding 避免被导航栏遮挡
     final bottomPadding = MediaQuery.of(context).viewPadding.bottom + 8;
+    // 左栏（封面/曲名/进度尺/传输行）是垂直居中、不锚底的：抬 MediaQuery 只会
+    // 让居中盒变矮，内容不会整体上移。这里单独读车机 Dock 避让值补进左栏底部。
+    final dockInset = BydBottomClearance.activeClearance;
     // 横屏 + 写真背景开启时，写真已铺满全屏作为背景，隐藏左侧封面避免视觉重复。
     // 关闭写真背景或 Zen 模式时恢复显示封面。
     // 写真实际无图时（_photoBgHasImages=false）也恢复显示封面，避免封面消失。
@@ -3073,9 +3086,11 @@ class _FullPlayerState extends State<FullPlayer>
                       // 内衬按栏宽取比例。曲名与尺贴满内容宽，封面在盒内居中缩小
                       // （口径与 _buildLandscapeLayout 完全一致）。
                       return Padding(
-                        padding: EdgeInsets.symmetric(
-                          horizontal: gutter,
-                          vertical: gutter,
+                        padding: EdgeInsets.only(
+                          left: gutter,
+                          right: gutter,
+                          top: gutter,
+                          bottom: gutter + dockInset,
                         ),
                         child: AnimatedBuilder(
                           // 与 _buildLandscapeLayout 同一条口径：chrome 按 Zen 进度折算，
@@ -4493,6 +4508,14 @@ class _FullPlayerState extends State<FullPlayer>
         (isOnline
             ? context.watch<FavoritesProvider>().isFavorite(song.id)
             : context.watch<LocalFavoritesProvider>().isFavorite(song.id));
+    // 「不再推荐」只在当前曲确实来自发现电台时出现：garbage 回报靠电台批次的
+    // cur_mark 定位，普通歌单 / 搜索来的歌报不进去（见 [personalFmTrackFor]）。
+    // 用 read 而不是 watch：KugouProvider 的通知很密，为这一枚按钮让整页跟着
+    // 重建不值当；电台列表只会在起播前 / 换档时变，而那时本页会因切歌重建。
+    final fmTrack = personalFmTrackFor(
+      context.read<KugouProvider>(),
+      song?.id,
+    );
 
     // tv: 传输三键 + 播放模式 + 收藏 = 控制 chrome 的核心，整行包进作用域。
     // 左栏常驻簇（_buildTransportCluster）与独立控制页都经这里出去，
@@ -4545,36 +4568,61 @@ class _FullPlayerState extends State<FullPlayer>
             playerProvider.next();
           },
         ),
-        // 右端：收藏
+        // 右端：不再推荐（仅电台歌）+ 收藏
+        //
+        // 两枚并成一组贴右缘：收藏是常驻主操作，位置与之前完全一致；「不再推荐」
+        // 只在它左边多占一格，所以心不会因为按钮出现/消失而左右跳。48dp 触达区
+        // 两两相邻，图标之间仍留 25dp 视觉间距——够区分成两个目标，又不至于读成
+        // 两簇。FittedBox 兜底：极窄面板里这一组放不下时整体缩，不溢出。
         Expanded(
           child: Align(
             alignment: Alignment.centerRight,
-            child: _buildEdgeAction(
-              debugLabel: 'tv/favorite',
-              icon: isFavorited ? Icons.favorite : Icons.favorite_border,
-              color: isFavorited
-                  ? colorScheme.error
-                  : colorScheme.onSurfaceVariant,
-              onTap: song == null
-                  ? null
-                  : () {
-                      if (isFavorited) {
-                        AppHaptics.click(HapticCategory.transport);
-                      } else {
-                        AppHaptics.heavy(HapticCategory.transport);
-                      }
-                      if (isOnline) {
-                        context.read<FavoritesProvider>().toggleFavorite(song);
-                      } else {
-                        context.read<LocalFavoritesProvider>().toggleFavorite(
-                          song.id,
-                        );
-                      }
-                    },
-              // 长按：在线歌曲弹出 AI 推荐歌曲面板
-              onLongPress: song != null && isOnline
-                  ? () => showAiRecommendSheet(context, song)
-                  : null,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerRight,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (fmTrack != null)
+                    _buildEdgeAction(
+                      debugLabel: 'tv/dislike',
+                      icon: Icons.thumb_down_alt_outlined,
+                      iconSize: 22,
+                      // 比收藏暗一档：同一行里的主次关系。
+                      color: colorScheme.onSurfaceVariant.withValues(alpha: 0.7),
+                      onTap: _handleDislikeCurrentTrack,
+                    ),
+                  _buildEdgeAction(
+                    debugLabel: 'tv/favorite',
+                    icon: isFavorited ? Icons.favorite : Icons.favorite_border,
+                    color: isFavorited
+                        ? colorScheme.error
+                        : colorScheme.onSurfaceVariant,
+                    onTap: song == null
+                        ? null
+                        : () {
+                            if (isFavorited) {
+                              AppHaptics.click(HapticCategory.transport);
+                            } else {
+                              AppHaptics.heavy(HapticCategory.transport);
+                            }
+                            if (isOnline) {
+                              context
+                                  .read<FavoritesProvider>()
+                                  .toggleFavorite(song);
+                            } else {
+                              context
+                                  .read<LocalFavoritesProvider>()
+                                  .toggleFavorite(song.id);
+                            }
+                          },
+                    // 长按：在线歌曲弹出 AI 推荐歌曲面板
+                    onLongPress: song != null && isOnline
+                        ? () => showAiRecommendSheet(context, song)
+                        : null,
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -4592,6 +4640,7 @@ class _FullPlayerState extends State<FullPlayer>
   Widget _buildEdgeAction({
     required IconData icon,
     required Color color,
+    double iconSize = 24,
     VoidCallback? onTap,
     VoidCallback? onLongPress,
     String? debugLabel,
@@ -4599,7 +4648,7 @@ class _FullPlayerState extends State<FullPlayer>
     final body = SizedBox(
       width: 48,
       height: 48,
-      child: Center(child: Icon(icon, size: 24, color: color)),
+      child: Center(child: Icon(icon, size: iconSize, color: color)),
     );
     if (kTvBuild) {
       return TvPlayerEdgeAction(
@@ -4616,6 +4665,30 @@ class _FullPlayerState extends State<FullPlayer>
       customBorder: const CircleBorder(),
       child: body,
     );
+  }
+
+  /// 上一次「不再推荐」还没回来：挡住连点，否则两次上报会各带回一批替换歌，
+  /// 播放队列里会重复塞进同一批（[dislikeFmTrack] 只跟电台列表去重，队列不管）。
+  bool _dislikingCurrent = false;
+
+  /// 播放页的「不再推荐」：只对发现电台的歌生效（按钮也只在那时出现）。
+  ///
+  /// 业务全在 [dislikeCurrentFmTrack] 里，与发现页区块共用：上报 garbage、把
+  /// 上游带回的替换批次记进续播器所有权、切下一首。上报失败按发现页同一口径
+  /// 轻提示——歌已经切走了，这条提示只是留痕。
+  Future<void> _handleDislikeCurrentTrack() async {
+    if (_dislikingCurrent) return;
+    _dislikingCurrent = true;
+    AppHaptics.click(HapticCategory.transport);
+    try {
+      final ok = await dislikeCurrentFmTrack(
+        kugou: context.read<KugouProvider>(),
+        player: context.read<PlayerProvider>(),
+      );
+      if (ok == false) showToast('不喜欢上报失败');
+    } finally {
+      _dislikingCurrent = false;
+    }
   }
 
   /// 合并后的播放模式图标：随机优先，其次看循环模式。

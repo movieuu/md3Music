@@ -318,6 +318,8 @@ class MainActivity : FlutterActivity() {
         super.onCreate(savedInstanceState)
         // 所有安卓手机统一：系统移除最近任务时由独立服务停播并销毁进程。
         SwipeExitPolicy.startTaskRemovalService(applicationContext)
+        // 小迪语音：进程启动时注册为第三方音乐源（车机清数据/重启会丢表）。
+        BydVoiceBridge.register(applicationContext)
         Log.i(
             "StartupTiming",
             "phase=activity_on_create_super_complete elapsed_ms=${SystemClock.elapsedRealtime() - createStartedAt}",
@@ -459,6 +461,8 @@ class MainActivity : FlutterActivity() {
 
     override fun onResume() {
         super.onResume()
+        // 小迪会清掉长时间不活跃的第三方音乐注册，回前台时补一次。
+        BydVoiceBridge.register(applicationContext)
         // 回到前台（如从画中画/锁屏/切后台返回）时重新应用，
         // 防止被系统降频后未恢复（偶现锁 60Hz 的场景之一）。
         applyOptimalRefreshRate()

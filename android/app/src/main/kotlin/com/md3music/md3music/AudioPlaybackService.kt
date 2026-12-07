@@ -1295,6 +1295,8 @@ class AudioPlaybackService : Service() {
         super.onCreate()
         // 「划掉后台自动退出」：独立 stopWithTask 服务监听系统任务移除。
         SwipeExitPolicy.startTaskRemovalService(applicationContext)
+        // BYD 小迪：进程启动（含语音冷启动 headless 引擎）即补注册。
+        BydVoiceBridge.register(applicationContext)
         createNotificationChannel()
         notificationManager = getSystemService(NotificationManager::class.java)
         registerReceiver()
@@ -1749,16 +1751,11 @@ class AudioPlaybackService : Service() {
     /// 与 vivo 点播同口径：引擎不可用直接丢弃（会话由该引擎创建，引擎在则会话在）。
     /// `playFromSearch` 没有标准失败回调，成败反馈只能靠 Dart 侧 toast。
     private fun dispatchPlayFromSearch(query: String?) {
-        if (query.isNullOrBlank()) return
-        val engine = flutterEngine ?: staticFlutterEngine
-        if (engine == null) {
-            Log.w(TAG, "playFromSearch dropped: no engine, q=$query")
-            return
-        }
-        runOnMainThread {
-            MethodChannel(engine.dartExecutor.binaryMessenger, "com.md3music.md3music/floating_lyric")
-                .invokeMethod("playFromSearch", mapOf("query" to query))
-        }
+        val keyword = query?.trim()?.takeIf { it.isNotEmpty() } ?: return
+        // BYD 语音可能在 App 进程已被杀时到达；走与普通媒体键相同的单飞队列，
+        // 队列会在没有引擎时创建 headless 引擎，等 playerReady 后补发 query。
+        wakeFromCarBind = true
+        handleMediaButtonCommand("playFromSearch", keyword)
     }
 
     /// MD3Music fork v67：legacy browse 搜索——Dart 返回候选列表后转成 legacy
@@ -1980,7 +1977,7 @@ class AudioPlaybackService : Service() {
     /// - 进程被杀：创建后台 FlutterEngine 启动 App，恢复上次播放状态后执行命令
     ///
     /// 唤醒期间可能连续收到多个按键，这里只保留最新待执行命令，并为重试保留稳定 ID。
-    private fun handleMediaButtonCommand(command: String) {
+    private fun handleMediaButtonCommand(command: String, payload: String? = null) {
         val method = when (command) {
             "play" -> "play"
             "pause", "stop" -> "pause"
@@ -1988,9 +1985,12 @@ class AudioPlaybackService : Service() {
             "previous" -> "previous"
             "seekForward" -> "seekForward"
             "seekBack" -> "seekBack"
+            "playFromSearch" -> "playFromSearch"
+            // 车机语音「播放音乐 / 随便放首歌」：Dart 侧决定续播还是从发现电台起播。
+            "playRandom" -> "playRandom"
             else -> "play"
         }
-        if (mediaCommandQueue.offer(method)) launchMediaCommandDispatcher()
+        if (mediaCommandQueue.offer(method, payload)) launchMediaCommandDispatcher()
     }
 
     private fun launchMediaCommandDispatcher() {
@@ -2231,12 +2231,14 @@ class AudioPlaybackService : Service() {
         val dispatched = arrayOf(false)
         runOnMainThread {
             try {
+                val args = mutableMapOf<String, Any>("commandId" to command.id)
+                command.payload?.let { args["query"] = it }
                 MethodChannel(
                     engine.dartExecutor.binaryMessenger,
                     "com.md3music.md3music/floating_lyric"
                 ).invokeMethod(
                     command.method,
-                    mapOf("commandId" to command.id),
+                    args,
                     object : MethodChannel.Result {
                         override fun success(result: Any?) {
                             dispatched[0] = result == true
@@ -2985,6 +2987,9 @@ class AudioPlaybackService : Service() {
         originalArtist = artist
         lastArtUrl = artUrl
         lastIsPlaying = isPlaying
+        // BYD 小迪需要知道“当前在播什么”才肯执行语音切歌/暂停；
+        // 不上报时语音会回“当前应用只支持手动操作”。
+        BydVoiceBridge.reportState(applicationContext, isPlaying, title, artist)
         if (isPlaying && currentLyricInfo.isNotEmpty()) {
             startVivoAtomicTimer()
         } else {

@@ -23,6 +23,11 @@ on:
         required: false
         type: string
         default: ''
+      prerelease:
+        description: '测试包：Release 标为 Pre-release（包名/签名不变，可直接覆盖安装）'
+        required: false
+        type: boolean
+        default: false
   # 只手动触发，避免改代码时意外产出新版本。
 
 permissions:
@@ -118,9 +123,19 @@ jobs:
             byd="1.${{ github.run_number }}"
           fi
           app="byd-${byd} (${official})"
+          if [[ "${{ inputs.prerelease }}" == "true" ]]; then
+            note='> **测试包（Pre-release）**：用于在车机上验证新基线，功能可能与正式版有出入。包名与签名不变，可直接覆盖安装；回退时重装上一个正式版即可。'
+          else
+            note=''
+          fi
           echo "byd=$byd" >> "$GITHUB_OUTPUT"
           echo "official=$official" >> "$GITHUB_OUTPUT"
           echo "app=$app" >> "$GITHUB_OUTPUT"
+          {
+            echo "note<<__NOTE__"
+            echo "$note"
+            echo "__NOTE__"
+          } >> "$GITHUB_OUTPUT"
           echo "BYD version: $app"
 
       - name: Build release APK
@@ -166,6 +181,8 @@ jobs:
           target_commitish: ${{ github.sha }}
           name: BYD 车机版 ${{ steps.ver.outputs.app }}
           body: |
+            ${{ steps.ver.outputs.note }}
+
             ## 汽水音乐 · 比亚迪车机版
 
             - **BYD 版本：** ${{ steps.ver.outputs.app }}
@@ -175,6 +192,11 @@ jobs:
             - **渲染引擎：** Skia（`md3EnableImpeller=false`，本车机 Impeller 触摸坐标错乱）
             - **分支：** `${{ github.ref_name }}`
             - **提交：** `${{ github.sha }}`
+
+            **本次变更：合并上游 v6.5.0** —— 液态玻璃界面全面接入（发现、搜索、本地
+            音乐、云盘、歌手、榜单、评论、弹层与设置）、状态栏歌词、AM 歌词长按选择、
+            ALAC 软解、桌面图标四选一、播放页封面跟手翻转切歌等。车机侧适配
+            （小迪语音、白名单包名、显示名、Dock 避让、设置页裁剪）已按新结构重建。
 
             基线为上游提交，在**不改动任何界面设计**的前提下叠加两件事：
 
@@ -219,7 +241,7 @@ jobs:
 
             > 从 `byd-1.1` 及更早版本升级：那些包用的是 CI 随机调试签名，需先卸载一次再安装本版；
             > 从本版起签名已固定，后续版本可直接覆盖安装，登录与数据保留。
-          prerelease: false
+          prerelease: ${{ inputs.prerelease }}
           generate_release_notes: true
           files: build/app/outputs/flutter-apk/MD3Music-BYD-*.apk
         env:

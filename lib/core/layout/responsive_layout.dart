@@ -182,10 +182,18 @@ bool shouldUseCompactPhoneRail({
 /// Flutter 侧修正」，于是把它锁死关闭、设置页也不给入口。
 ///
 /// 2026-12-07 上游 v6.5.0 把横屏 rail 收窄到 56dp 并加了侧栏宽度调节，
-/// 底部播放条的挂载方式也变了，所以**重新放出来试一版**（本常量置 false）：
-/// 设置 → 外观 → 导航与布局 → 桌面布局，可自由开关。若实测仍被 Dock 压住，
-/// 把本常量改回 true 即可恢复「锁死 + 无入口」的旧行为。
-const bool kBydDesktopModeLockedOff = false;
+/// 底部播放条的挂载方式也变了，所以**重新放出来试了一版**（1.11）：
+/// 设置 → 外观 → 导航与布局 → 桌面布局。
+///
+/// **实测结论（2026-12-07，byd-1.11）：仍然不行** —— 桌面外壳下的歌词条与
+/// 歌曲控制条依旧被车联 Dock 压住一部分，与 2026-12-02 那次现象完全一致，
+/// 说明不是 rail 宽度或播放条挂载方式的问题，而是这一层叠关系在 Flutter 侧
+/// 确实改不动（Dock 是系统悬浮窗，既不上报 WindowInsets，也不吃 App 的层级）。
+/// 因此**锁回 true 并同步去掉设置页入口**（含只对桌面外壳生效的「侧边栏宽度」）。
+///
+/// 以后若上游重做了桌面外壳的底部挂载（例如把播放条搬进 Scaffold 的
+/// bottomNavigationBar 槽位并吃 SafeArea），可再置 false 复验一次。
+const bool kBydDesktopModeLockedOff = true;
 
 /// 锁死版 [kDesktopModeEnabled]：写入被忽略，恒为 false。
 ///

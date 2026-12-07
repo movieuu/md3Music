@@ -1524,53 +1524,66 @@ class _SettingsPageState extends State<SettingsPage>
         !kDesktopModeEnabled.value &&
         !kTvBuild &&
         level == SettingsLevel.overview;
-    final Widget list = _transitioned(
-      level == SettingsLevel.overview
-          ? ListView(
-              key: _sectionListKey(level),
-              // 车机底部 Dock 避让：列表未设底部内边距，Dock 压住时会盖住
-              // 最后一项（设置页实测）。顶部内衬由 GlassFloatingHeader /
-              // 外层 SizedBox 负责，这里只补底部。
-              padding: EdgeInsets.only(
-                bottom: BydBottomClearance.activeClearance,
-              ),
-              children: [
-                if (!kDesktopModeEnabled.value &&
-                    !kTvBuild &&
-                    _searchQuery.trim().isNotEmpty)
-                  ..._buildSearchResults(colorScheme)
-                else ...[
-                  if (!kDesktopModeEnabled.value &&
-                      !kTvBuild &&
-                      _recentEntries.isNotEmpty)
-                    _buildRecentEntriesRow(colorScheme),
-                  ..._buildCategoryEntries(colorScheme),
-                ],
-                const Gap(AppSpacing.xxl),
-              ],
-            )
-          : ListView(
-              key: _sectionListKey(level),
-              // 同上：只补底部 Dock 避让。
-              padding: EdgeInsets.only(
-                bottom: BydBottomClearance.activeClearance,
-              ),
-              children: [
-                ListTileTheme(
-                  contentPadding: const EdgeInsets.symmetric(
-                    horizontal: AppSpacing.lg,
-                  ),
-                  minVerticalPadding: AppSpacing.sm,
-                  iconColor: colorScheme.onSurfaceVariant,
-                  child: _buildSectionContent(
-                    level: level,
-                    category: category,
-                    colorScheme: colorScheme,
-                  ),
+    // 玻璃态下 [GlassFloatingHeader] 是靠 **MediaQuery.padding** 把「顶栏 +
+    // 浮层搜索框」的让位值注入进来的，而给 `ListView` 显式 `padding` 会关掉
+    // `ScrollView` 对 MediaQuery 的自动补白（组件注释里写明的那条）。
+    //
+    // 这里原来写的是 `EdgeInsets.only(bottom: …)` —— 顶部让位被整段吞掉，
+    // 首项「外观」就画在浮顶栏底下：**看得见、点不到**（2026-12-07 真机反馈，
+    // 开液态玻璃后进不去外观）。改为在 Builder 里读**注入之后**的 MediaQuery：
+    // 玻璃态拿到真实让位，非玻璃态 top 本就是 0（Scaffold 已摘掉），两种形态
+    // 共用同一段 padding 逻辑。
+    final Widget list = Builder(
+      builder: (context) {
+        final mq = MediaQuery.paddingOf(context);
+        final double clearance = BydBottomClearance.activeClearance;
+        // 车机底部 Dock 避让：取两者较大值，避免某条链路没抬到 MediaQuery
+        // 时最后一项又被 Dock 压住（Dock 是系统悬浮窗，不上报 WindowInsets）。
+        final EdgeInsets listPadding = EdgeInsets.only(
+          top: mq.top,
+          bottom: mq.bottom < clearance ? clearance : mq.bottom,
+        );
+        return _transitioned(
+          level == SettingsLevel.overview
+              ? ListView(
+                  key: _sectionListKey(level),
+                  padding: listPadding,
+                  children: [
+                    if (!kDesktopModeEnabled.value &&
+                        !kTvBuild &&
+                        _searchQuery.trim().isNotEmpty)
+                      ..._buildSearchResults(colorScheme)
+                    else ...[
+                      if (!kDesktopModeEnabled.value &&
+                          !kTvBuild &&
+                          _recentEntries.isNotEmpty)
+                        _buildRecentEntriesRow(colorScheme),
+                      ..._buildCategoryEntries(colorScheme),
+                    ],
+                    const Gap(AppSpacing.xxl),
+                  ],
+                )
+              : ListView(
+                  key: _sectionListKey(level),
+                  padding: listPadding,
+                  children: [
+                    ListTileTheme(
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: AppSpacing.lg,
+                      ),
+                      minVerticalPadding: AppSpacing.sm,
+                      iconColor: colorScheme.onSurfaceVariant,
+                      child: _buildSectionContent(
+                        level: level,
+                        category: category,
+                        colorScheme: colorScheme,
+                      ),
+                    ),
+                    const Gap(AppSpacing.xxl),
+                  ],
                 ),
-                const Gap(AppSpacing.xxl),
-              ],
-            ),
+        );
+      },
     );
     return Center(
       child: ContentWidth(
@@ -1611,18 +1624,26 @@ class _SettingsPageState extends State<SettingsPage>
         !kDesktopModeEnabled.value &&
         !kTvBuild &&
         level == SettingsLevel.overview;
-    final Widget masterList = ListView(
-      // 车机底部 Dock 避让：左列同样会被 Dock 压住最后一项。
-      padding: EdgeInsets.only(
-        bottom: BydBottomClearance.activeClearance,
-      ),
-      children: [
-        if (showSearch && _searchQuery.trim().isNotEmpty)
-          ..._buildSearchResults(colorScheme)
-        else
-          ..._buildCategoryEntries(colorScheme),
-        const Gap(AppSpacing.xxl),
-      ],
+    // 左列与单列同病同治：显式 padding 会关掉 MediaQuery 自动补白，
+    // 玻璃态下浮层搜索框的顶部让位就丢了（首项点不到）。见 `_buildSinglePaneBody`。
+    final Widget masterList = Builder(
+      builder: (context) {
+        final mq = MediaQuery.paddingOf(context);
+        final double clearance = BydBottomClearance.activeClearance;
+        return ListView(
+          padding: EdgeInsets.only(
+            top: mq.top,
+            bottom: mq.bottom < clearance ? clearance : mq.bottom,
+          ),
+          children: [
+            if (showSearch && _searchQuery.trim().isNotEmpty)
+              ..._buildSearchResults(colorScheme)
+            else
+              ..._buildCategoryEntries(colorScheme),
+            const Gap(AppSpacing.xxl),
+          ],
+        );
+      },
     );
     return SettingsTwoPaneBody(
       master: glassAppBarFloats()
@@ -4268,29 +4289,35 @@ class _SettingsPageState extends State<SettingsPage>
         ),
         // ⑤ 桌面布局：侧栏外壳总开关（默认关，开启后横竖屏皆用）
         _buildGroupLabel('布局与外壳', colorScheme),
-        // search-item: 侧边栏宽度 | 侧栏 导航栏 宽度 dp 手机 平板 车机 Windows 桌面
-        _RailWidthAdjustmentTile(
-          initialValue: context.watch<ThemeProvider>().railWidthAdjustment,
-        ),
-        // search: 桌面布局 侧栏 大屏 平板 横屏 双栏 工具栏 desktop
-        // value 直读全局判定源 kDesktopModeEnabled（唯一真值），用
-        // ValueListenableBuilder 订阅 —— 与下方「悬浮播放器」同一模式。
-        //
-        // 此前用本页本地字段，导致开关与实际生效状态可以相反：
-        // app.dart 冷启动写全局源、本页 _loadSettings 写本地字段，
-        // 两条路径互不知情，用户会看到"实际开着桌面布局、开关却是关的"。
-        ValueListenableBuilder<bool>(
-          valueListenable: kDesktopModeEnabled,
-          builder: (context, desktopEnabled, _) => AppSwitchTile(
-            title: const Text('桌面布局'),
-            value: desktopEnabled,
-            onChanged: (value) {
-              // 立即切换外壳：驱动全局判定源，触发主布局重建。
-              kDesktopModeEnabled.value = value;
-              _settingsRepository.setDesktopModeEnabled(value);
-            },
+        // BYD 分支：桌面外壳锁死关闭时（kBydDesktopModeLockedOff）这里两个入口
+        // 一并隐藏 —— 「侧边栏宽度」只对桌面外壳的 rail 生效，外壳不出现时调它
+        // 没有任何反应，留着只会让人以为功能坏了（2026-12-07 实测：桌面外壳下
+        // 歌词条 / 控制条仍被车联 Dock 压住，锁回关闭）。
+        if (!kBydDesktopModeLockedOff) ...[
+          // search-item: 侧边栏宽度 | 侧栏 导航栏 宽度 dp 手机 平板 车机 Windows 桌面
+          _RailWidthAdjustmentTile(
+            initialValue: context.watch<ThemeProvider>().railWidthAdjustment,
           ),
-        ),
+          // search: 桌面布局 侧栏 大屏 平板 横屏 双栏 工具栏 desktop
+          // value 直读全局判定源 kDesktopModeEnabled（唯一真值），用
+          // ValueListenableBuilder 订阅 —— 与下方「悬浮播放器」同一模式。
+          //
+          // 此前用本页本地字段，导致开关与实际生效状态可以相反：
+          // app.dart 冷启动写全局源、本页 _loadSettings 写本地字段，
+          // 两条路径互不知情，用户会看到"实际开着桌面布局、开关却是关的"。
+          ValueListenableBuilder<bool>(
+            valueListenable: kDesktopModeEnabled,
+            builder: (context, desktopEnabled, _) => AppSwitchTile(
+              title: const Text('桌面布局'),
+              value: desktopEnabled,
+              onChanged: (value) {
+                // 立即切换外壳：驱动全局判定源，触发主布局重建。
+                kDesktopModeEnabled.value = value;
+                _settingsRepository.setDesktopModeEnabled(value);
+              },
+            ),
+          ),
+        ],
         // ⑥ 双栏布局：三端通用开关（安卓端常驻显示，TV 亦显示）
         // search: 双栏 单栏 分栏 左右各半 50% 布局
         // TV 构建置灰恒开：main.dart 播种强制 true，notifier 读数恒为开；

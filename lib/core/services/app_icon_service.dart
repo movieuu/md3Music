@@ -58,8 +58,10 @@ class AppIconService {
   static const List<AppIconVariant> variants = <AppIconVariant>[
     AppIconVariant(
       mode: 'modern',
-      label: '渐变音符图标（新版）',
-      shortLabel: '渐变',
+      // 上游这枚其实是人物插画（浅蓝猫耳少女），文案原先写成「渐变音符」，
+      // 与预览图和实际图标都对不上，按实际内容改名。
+      label: '人物插画图标（新版）',
+      shortLabel: '插画',
       previewAsset: 'assets/images/app_icon.webp',
       source: 'zzyoxml',
     ),

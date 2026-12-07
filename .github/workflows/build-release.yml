@@ -28,6 +28,11 @@ on:
         required: false
         type: boolean
         default: false
+      application_id:
+        description: '应用包名；留空 = 小迪白名单 com.netease.cloudmusic.iot。改成别的值会产出一个独立应用（与现有安装并存、不能覆盖、数据不共享）'
+        required: false
+        type: string
+        default: ''
   # 只手动触发，避免改代码时意外产出新版本。
 
 permissions:
@@ -122,15 +127,32 @@ jobs:
           else
             byd="1.${{ github.run_number }}"
           fi
-          app="byd-${byd} (${official})"
+          # 包名：留空即小迪白名单里的网易云 IoT 包名。传别的值（如 com.luna.music）
+          # 会产出一个**独立应用** —— 与现有安装并存、不能覆盖安装、数据不共享，
+          # 所以文件名 / tag 都带上包名末段做区分（如 -luna），避免和正式包混淆。
+          app_id="${{ inputs.application_id }}"
+          if [[ -z "$app_id" ]]; then app_id="com.netease.cloudmusic.iot"; fi
+          if [[ "$app_id" == "com.netease.cloudmusic.iot" ]]; then
+            pkgtag=""
+          else
+            # com.luna.music → "-luna-music"：去掉 com. 前缀、点转横线，既短又不含糊。
+            pkgtag="-$(printf '%s' "$app_id" | sed 's/^com\.//' | tr '.' '-')"
+          fi
+          app="byd-${byd}${pkgtag} (${official})"
           if [[ "${{ inputs.prerelease }}" == "true" ]]; then
-            note='> **测试包（Pre-release）**：用于在车机上验证新基线，功能可能与正式版有出入。包名与签名不变，可直接覆盖安装；回退时重装上一个正式版即可。'
+            if [[ -z "$pkgtag" ]]; then
+              note='> **测试包（Pre-release）**：用于在车机上验证新基线，功能可能与正式版有出入。包名与签名不变，可直接覆盖安装；回退时重装上一个正式版即可。'
+            else
+              note="> **测试包（Pre-release）· 独立包名**：包名 \`${app_id}\`，与现有安装**并存**、不能互相覆盖，设置要先用「导出设置」搬过去。签名仍是同一把固定密钥。"
+            fi
           else
             note=''
           fi
           echo "byd=$byd" >> "$GITHUB_OUTPUT"
           echo "official=$official" >> "$GITHUB_OUTPUT"
           echo "app=$app" >> "$GITHUB_OUTPUT"
+          echo "app_id=$app_id" >> "$GITHUB_OUTPUT"
+          echo "pkgtag=$pkgtag" >> "$GITHUB_OUTPUT"
           {
             echo "note<<__NOTE__"
             echo "$note"
@@ -142,7 +164,7 @@ jobs:
         run: |
           flutter build apk --release --flavor lite --split-per-abi \
             --target-platform android-arm64 \
-            --android-project-arg=md3ApplicationId=com.netease.cloudmusic.iot \
+            --android-project-arg=md3ApplicationId=${{ steps.ver.outputs.app_id }} \
             --android-project-arg=md3EnableImpeller=false \
             --dart-define=APP_VERSION="${{ steps.ver.outputs.app }}" \
             --obfuscate --split-debug-info=build/symbols/byd
@@ -158,11 +180,11 @@ jobs:
           label="$("$aapt2" dump badging "$src" | sed -n "s/^application-label:'\(.*\)'/\1/p")"
           echo "package=$pkg"
           echo "label=$label"
-          test "$pkg" = "com.netease.cloudmusic.iot"
+          test "$pkg" = "${{ steps.ver.outputs.app_id }}"
           test "$label" = "汽水音乐"
           # 打出实际签名指纹，便于确认用的是固定密钥而不是 CI 的随机 debug 密钥
           echo "signer: $("$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$src" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')"
-          dst="$apk_dir/MD3Music-BYD-${{ steps.ver.outputs.byd }}-arm64.apk"
+          dst="$apk_dir/MD3Music-BYD-${{ steps.ver.outputs.byd }}${{ steps.ver.outputs.pkgtag }}-arm64.apk"
           mv "$src" "$dst"
           ls -lh "$apk_dir"/
 
@@ -177,7 +199,7 @@ jobs:
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
         with:
-          tag_name: byd-${{ steps.ver.outputs.byd }}
+          tag_name: byd-${{ steps.ver.outputs.byd }}${{ steps.ver.outputs.pkgtag }}
           target_commitish: ${{ github.sha }}
           name: BYD 车机版 ${{ steps.ver.outputs.app }}
           body: |
@@ -187,13 +209,31 @@ jobs:
 
             - **BYD 版本：** ${{ steps.ver.outputs.app }}
             - **官方基线版本：** ${{ steps.ver.outputs.official }}
-            - **包名：** `com.netease.cloudmusic.iot`（小迪第三方音乐白名单）
+            - **包名：** `${{ steps.ver.outputs.app_id }}`
             - **应用名：** 汽水音乐（小迪说「打开汽水音乐」即可拉起）
             - **渲染引擎：** Skia（`md3EnableImpeller=false`，本车机 Impeller 触摸坐标错乱）
             - **分支：** `${{ github.ref_name }}`
             - **提交：** `${{ github.sha }}`
 
-            **本次变更：合并上游 v6.5.0** —— 液态玻璃界面全面接入（发现、搜索、本地
+            **本次变更（相对 1.11）**
+
+            - **修复：开液态玻璃后「外观」点不到**。玻璃态下搜索框是浮层，靠
+              `MediaQuery.padding` 给列表注入让位值；而列表自己写了显式 `padding`，
+              `ScrollView` 就不再消费 MediaQuery，顶部让位被整段吞掉 —— 首项
+              「外观」画在浮顶栏底下，看得见、点不到。现改为读注入后的真实内衬，
+              首项回到搜索框下方（双列布局的左列同样修了）。
+            - **默认图标统一成音符**。此前桌面图标来自 activity-alias（音符），而
+              `applicationInfo.icon` 还指着上游那枚人物插画，于是比亚迪地图的媒体
+              卡片、最近任务里显示的仍是插画。现在两处同源。
+            - **桌面布局重新锁回隐藏**。1.11 放出来试的结果：桌面外壳下的歌词条与
+              歌曲控制条依旧被车联 Dock 压住，与 2026-12-02 那次现象完全一致，
+              说明不是 rail 宽度的问题。设置里「桌面布局」「侧边栏宽度」入口一并撤掉。
+            - **新增设置导出 / 导入**（1.12 起）：「设置 → 关于 → 设置备份」，导出到
+              `下载/MD3Music/*.json`，不含账号与歌单；换包名重装后导入即可恢复界面、
+              歌词、音效、Dock 避让等全部本地设置。
+            - **包名可按构建切换**：本版 `${{ steps.ver.outputs.app_id }}`。
+
+            **基线仍是上游 v6.5.0** —— 液态玻璃界面全面接入（发现、搜索、本地
             音乐、云盘、歌手、榜单、评论、弹层与设置）、状态栏歌词、AM 歌词长按选择、
             ALAC 软解、桌面图标四选一、播放页封面跟手翻转切歌等。车机侧适配
             （小迪语音、白名单包名、显示名、Dock 避让、设置页裁剪）已按新结构重建。
@@ -237,7 +277,7 @@ jobs:
             关着「启动自动播放」时只换队列不发声，点播放即从新列表第一首开始。
 
             ### 下载
-            - `MD3Music-BYD-${{ steps.ver.outputs.byd }}-arm64.apk` — lite / release / arm64-v8a
+            - `MD3Music-BYD-${{ steps.ver.outputs.byd }}${{ steps.ver.outputs.pkgtag }}-arm64.apk` — lite / release / arm64-v8a
 
             > 从 `byd-1.1` 及更早版本升级：那些包用的是 CI 随机调试签名，需先卸载一次再安装本版；
             > 从本版起签名已固定，后续版本可直接覆盖安装，登录与数据保留。

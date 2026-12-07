@@ -36,10 +36,20 @@
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <!-- USB 独占输出：声明 USB Host 能力（非必需，无 USB 口的设备也可安装） -->
     <uses-feature android:name="android.hardware.usb.host" android:required="false" />
+    <!-- 应用图标（applicationInfo.icon）必须与「桌面上的那个」一致。
+         桌面图标来自 activity-alias，第三方界面读的却是这里的 android:icon：
+         比亚迪地图的媒体卡片、最近任务、部分 ROM 的媒体面板都走后者。
+         原先指向 @mipmap/ic_launcher（上游「人物插画」图标），于是桌面是
+         音符、地图媒体卡片却是插画，两处对不上（2026-12-07 真机反馈）。
+         现统一指向旧版音符图标（紫粉渐变底 + 白色音符），与清单里唯一
+         enabled 的 .LauncherLegacyIcon 同源，也等于 AppIconService.defaultMode。
+         注意：用户若在设置里换成其它图标，桌面 alias 会变，但这里不会 —— 
+         第三方界面恒为音符图标，这是「默认图标彻底统一」的代价，可接受。 -->
     <application
         android:label="@string/app_name"
         android:name="${applicationName}"
-        android:icon="@mipmap/ic_launcher"
+        android:icon="@drawable/ic_launcher_legacy_cropped"
+        android:roundIcon="@drawable/ic_launcher_legacy_cropped"
         android:allowBackup="false"
         android:requestLegacyExternalStorage="true"
         android:enableOnBackInvokedCallback="true"

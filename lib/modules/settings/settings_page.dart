@@ -3624,41 +3624,47 @@ class _SettingsPageState extends State<SettingsPage>
             AppSpacing.lg,
             0,
           ),
-          child: M3EToggleButtonGroup(
-            actions: const [
-              M3EToggleButtonGroupAction(
-                label: Text('标准'),
-                icon: Icon(Icons.palette),
-              ),
-              M3EToggleButtonGroupAction(
-                label: Text('表现力'),
-                icon: Icon(Icons.auto_awesome),
-              ),
-              M3EToggleButtonGroupAction(
-                label: Text('高饱和'),
-                icon: Icon(Icons.tune),
-              ),
-              M3EToggleButtonGroupAction(
-                label: Text('忠于取色'),
-                icon: Icon(Icons.colorize),
-              ),
-            ],
-            selectedIndex: switch (context
-                .watch<ThemeProvider>()
-                .colorSchemeVariant) {
-              DynamicSchemeVariant.tonalSpot => 0,
-              DynamicSchemeVariant.expressive => 1,
-              DynamicSchemeVariant.vibrant => 2,
-              DynamicSchemeVariant.fidelity => 3,
-              // 未列入可选档的变体（monochrome/neutral/content/rainbow/fruitSalad）
-              // 在设置页无对应按钮：置 null 即整排都不选中，切到合法档再显示。
-              _ => null,
-            },
-            onSelectedIndexChanged: (index) {
-              if (index == null) return;
-              AppHaptics.lightImpact(HapticCategory.control);
-              themeProvider.setColorSchemeVariant(
-                AppTheme.selectableSchemeVariants[index],
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              // 三分屏（车机面板 ≈ 340dp）下 4 个「图标 + 文字」按钮排不进一行，
+              // 组件只能内部横向滚动，末项被切掉半截（2026-12-08 真机截图）。
+              // 窄屏去掉图标、长标签收短，一行就放得下；宽屏保持原样。
+              final compact = constraints.maxWidth < 520;
+              M3EToggleButtonGroupAction action(
+                String label,
+                IconData icon, {
+                String? short,
+              }) => compact
+                  ? M3EToggleButtonGroupAction(label: Text(short ?? label))
+                  : M3EToggleButtonGroupAction(
+                      label: Text(label),
+                      icon: Icon(icon),
+                    );
+              return M3EToggleButtonGroup(
+                actions: [
+                  action('标准', Icons.palette),
+                  action('表现力', Icons.auto_awesome),
+                  action('高饱和', Icons.tune),
+                  action('忠于取色', Icons.colorize, short: '忠于'),
+                ],
+                selectedIndex: switch (context
+                    .watch<ThemeProvider>()
+                    .colorSchemeVariant) {
+                  DynamicSchemeVariant.tonalSpot => 0,
+                  DynamicSchemeVariant.expressive => 1,
+                  DynamicSchemeVariant.vibrant => 2,
+                  DynamicSchemeVariant.fidelity => 3,
+                  // 未列入可选档的变体（monochrome/neutral/content/rainbow/fruitSalad）
+                  // 在设置页无对应按钮：置 null 即整排都不选中，切到合法档再显示。
+                  _ => null,
+                },
+                onSelectedIndexChanged: (index) {
+                  if (index == null) return;
+                  AppHaptics.lightImpact(HapticCategory.control);
+                  themeProvider.setColorSchemeVariant(
+                    AppTheme.selectableSchemeVariants[index],
+                  );
+                },
               );
             },
           ),

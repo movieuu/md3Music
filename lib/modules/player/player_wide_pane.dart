@@ -89,11 +89,21 @@ class PlayerWidePane {
 
   /// 尺与播放键**装得下**左栏吗？
   ///
-  /// 装不下（640×300 这类小横屏，栏内高只有 218）还硬塞，封面会被 `Flexible`
-  /// 压成 64×33 的扁方块（实测），比进度条留在右栏底部更难看 —— 那种形态下
-  /// 尺回到右栏那条 chrome，左栏仍留播放键（改造前的分工）。
-  static bool bandFits({required double innerHeight}) =>
-      innerHeight - bandChrome() >= minCover;
+  /// 判据不是「只要还剩 [minCover] 就塞」，而是「塞完封面仍得是主角」：
+  /// 要求剩余边长不低于栏内宽的 60%。否则封面会被压成一小块，四周一圈空白，
+  /// 而曲名、尺、控制簇占掉下半屏 —— 2026-12-08 七分屏（车机面板 70%）实测
+  /// 就是这个观感：封面只有栏宽的六成，看着别扭。
+  ///
+  /// 不满足时尺退回右栏底部那条 chrome，左栏只留「封面 + 曲名 + 播放键」，
+  /// 封面立刻大一档（640×300 这类小横屏本来就走这条路，已验证）。
+  static bool bandFits({
+    required double innerHeight,
+    required double innerWidth,
+  }) {
+    final available = innerHeight - bandChrome();
+    final floor = math.max(minCover, innerWidth * 0.6);
+    return available >= floor;
+  }
 
   /// 封面正方形边长：宽、高两个方向取小的那个，再夹进 [minCover, maxCover]。
   ///

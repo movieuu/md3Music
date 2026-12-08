@@ -700,6 +700,20 @@ class LyricsViewState extends State<LyricsView> {
     return scaled > 12 ? scaled : 12;
   }
 
+  /// 按可用宽度收敛后的歌词字号（见 build 里 LayoutBuilder 处的说明）。
+  ///
+  /// - 上限 = 可用宽 / 17，约等于「一行 17 个半角宽」；
+  /// - 但最多压到用户值的 65%：用户把字号调小是他明确的选择，不该被二次放大；
+  /// - 宽到装得下用户字号时（全屏 / 桌面），结果恒等于用户值，行为不变。
+  static double _effectiveFontSize(double availableWidth, double userFontSize) {
+    if (!availableWidth.isFinite || availableWidth <= 0) return userFontSize;
+    if (!userFontSize.isFinite || userFontSize <= 0) return userFontSize;
+    final byWidth = availableWidth / 17;
+    final floor = userFontSize * 0.65;
+    final cap = byWidth < floor ? floor : byWidth;
+    return userFontSize < cap ? userFontSize : cap;
+  }
+
   static const double _auxiliaryLineHeight = 1.4;
 
   String? _selectedAuxiliaryText(_LyricLine line) {
@@ -808,9 +822,7 @@ class LyricsViewState extends State<LyricsView> {
             seedColor: themeProvider!.effectiveSeedColor,
             brightness: Theme.of(context).brightness,
           ).onSurfaceVariant;
-    final fontSize = prefs.fontSize;
-    // 非当前行仍是歌词内容，下限取 12（与 LyricLayout 的可读下限一致）
-    final otherFontSize = (fontSize - 3).clamp(12.0, fontSize);
+    final userFontSize = prefs.fontSize;
     final fontFamily = prefs.effectiveFontFamily;
 
     // 排除全局 UI 缩放，歌词保持原始大小
@@ -840,6 +852,16 @@ class LyricsViewState extends State<LyricsView> {
       content = LayoutBuilder(
         builder: (context, constraints) {
           final availableWidth = constraints.maxWidth - 48; // 水平 padding 24*2
+          // 字号按**可用宽度**收敛，而不是无条件用用户偏好值。
+          //
+          // 车机分屏（三分屏 ≈ 340dp 宽）下，用户在全屏时调的字号（常见 26~30）
+          // 落进这么窄的栏里，一行只能放两三个词、整屏只有两行，读起来像大字报
+          // （2026-12-08 真机截图）。这里给一个按栏宽算出的上限：一行至少容得下
+          // 约 17 个半角宽（≈ 8 个汉字），并且最多压到用户字号的 65%——全屏时
+          // 不触发（1280dp → 上限远大于用户值），手机上也只是温和收敛。
+          final fontSize = _effectiveFontSize(availableWidth, userFontSize);
+          // 非当前行仍是歌词内容，下限取 12（与 LyricLayout 的可读下限一致）
+          final otherFontSize = (fontSize - 3).clamp(12.0, fontSize);
           _ensureLayout(availableWidth, fontSize, fontFamily);
           return Listener(
             onPointerDown: _onPointerDown,

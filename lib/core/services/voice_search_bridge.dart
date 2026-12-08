@@ -89,10 +89,12 @@ class VoiceSearchBridge {
   /// `AUTOVOICE_RECOMMEND`，偶尔还会塞进点播槽位、关键字是「音乐」这种泛词），
   /// 原生侧三条入口都汇到这里。
   ///
-  /// - **队列里已经有歌**：按「继续播放」处理，不打断用户正在听的那一首。车机上
-  ///   换掉正在放的音乐比不播更糟（与 [playFromSearch] 的失败口径一致）。
-  /// - **空队列**：从发现电台（当前档位，默认「红心」）拉一批，起播第一首，并挂上
-  ///   续播器让它一直放下去。这正是「随便放首歌」应有的样子。
+  /// - **正在播**：换一批。同一句话（「随便放首歌」）在音乐已经在响的时候，
+  ///   用户要的是「换点别的」，不是「什么都不做」——2026-12-08 真机反馈：
+  ///   原来这里直接 return，表现成语音完全没反应。改从当前电台重新拉一批，
+  ///   起播第一首（电台档位沿用用户上次选的，不擅自换台）。
+  /// - **暂停中**：按「继续播放」处理，不打断队列（这时用户要的是接着听）。
+  /// - **空队列**：从发现电台拉一批起播，并挂上续播器让它一直放下去。
   ///
   /// 旧实现只给原生回了一条 `play`，Dart 侧落到 `PlayerProvider.resume()`；空队列
   /// 上 resume 作用在空音源上，表现就是「说了完全没反应」。
@@ -101,10 +103,14 @@ class VoiceSearchBridge {
     if (player == null) return;
     final seq = ++_seq;
 
-    if (player.currentSong != null) {
-      debugPrint('[VoiceSearch] playRandom → 队列已有歌，按继续播放处理');
-      if (!player.isPlaying) await player.resume();
+    if (player.currentSong != null && !player.isPlaying) {
+      debugPrint('[VoiceSearch] playRandom → 暂停中，按继续播放处理');
+      await player.resume();
       return;
+    }
+    // 正在播放：落到下面的「拉一批新的」分支。
+    if (player.currentSong != null) {
+      debugPrint('[VoiceSearch] playRandom → 正在播放，换一批');
     }
 
     final kugou = _kugou;
@@ -210,6 +216,33 @@ class VoiceSearchBridge {
 
     debugPrint('[VoiceSearch] playFromSearch "$keyword" → '
         '${playable[startIndex].displayName} / ${playable[startIndex].artist}');
+
+    // 已有队列在放：把点播的歌**插到当前歌曲之后**并跳过去，不整表替换。
+    //
+    // 2026-12-08 真机反馈：原实现把整批搜索结果当新队列，导致「点播《晴天》
+    // 之后说上一首」切到搜索结果的另一个版本（交响改编版），而不是回到原来
+    // 在听的那首。车机上用户的心里模型是「我刚从 A 换到 B，上一首就该是 A」，
+    // 队列不该被一次点播悄悄换掉。
+    final target = playable[startIndex];
+    if (player.currentSong != null && player.playlist.isNotEmpty) {
+      final existing = player.playlist.indexWhere((s) => s.id == target.id);
+      if (existing >= 0) {
+        debugPrint('[VoiceSearch] 目标已在队列第 $existing 位，直接跳转');
+        await player.playSongAt(existing);
+        return;
+      }
+      await player.insertAfterCurrent(<Song>[target]);
+      if (seq != _seq) return;
+      final inserted = player.playlist.indexWhere((s) => s.id == target.id);
+      if (inserted >= 0) {
+        debugPrint('[VoiceSearch] 已插入当前歌曲之后（第 $inserted 位）并起播');
+        await player.playSongAt(inserted);
+        return;
+      }
+      // 插入没落地（队列结构在 await 期间变了）：退回整批起播，至少能响。
+      debugPrint('[VoiceSearch] 插入失败，退回整批起播');
+    }
+
     await player.playOnlinePlaylist(playable, startIndex);
   }
 

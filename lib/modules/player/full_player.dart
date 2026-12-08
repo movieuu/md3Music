@@ -2665,6 +2665,8 @@ class _FullPlayerState extends State<FullPlayer>
                     !widget.dockMode &&
                     PlayerWidePane.bandFits(
                       innerHeight: content.maxHeight - gutter * 2,
+                      innerWidth:
+                          content.maxWidth * leftFraction - gutter * 2,
                     );
                 return Row(
               children: [
@@ -3075,6 +3077,8 @@ class _FullPlayerState extends State<FullPlayer>
                     !widget.dockMode &&
                     PlayerWidePane.bandFits(
                       innerHeight: content.maxHeight - gutter * 2,
+                      innerWidth:
+                          content.maxWidth * leftFraction - gutter * 2,
                     );
                 return Row(
               children: [

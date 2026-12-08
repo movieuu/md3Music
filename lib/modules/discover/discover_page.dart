@@ -516,8 +516,26 @@ class _DiscoverPageState extends State<DiscoverPage>
             ),
             // 液态玻璃：底部让出悬浮 Dock 与悬浮播放器的高度，
             // 末项滚到底时不会被它们压住。
+            //
+            // 两套口径都要读：`glassBottomContentInset` 只覆盖系统手势条，
+            // 而悬浮播放条 / Dock 是**App 自己画的浮层**、不进 MediaQuery；
+            // 车机上手势条恒为 0，只靠前者等于没让位（2026-12-08 真机：
+            // 七分屏最后一行被胶囊盖住、三分屏每日推荐被压掉两行）。
             SliverToBoxAdapter(
-              child: SizedBox(height: glassBottomContentInset(context)),
+              child: SizedBox(
+                height: math.max(
+                  glassBottomContentInset(context),
+                  BottomChromeScope.playerContentBottomInsetOf(
+                    context,
+                    hasPlayer:
+                        context.select<PlayerProvider, bool>(
+                          (player) => player.currentSong != null,
+                        ) &&
+                        !kTvBuild &&
+                        !isDesktopLayout(context),
+                  ),
+                ),
+              ),
             ),
           ],
         ),

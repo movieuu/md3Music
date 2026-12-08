@@ -3259,6 +3259,8 @@ class _AmStyleFullPlayerState extends State<AmStyleFullPlayer>
                     !widget.dockMode &&
                     PlayerWidePane.bandFits(
                       innerHeight: content.maxHeight - gutter * 2,
+                      innerWidth:
+                          content.maxWidth * leftFraction - gutter * 2,
                     );
                 return Row(
               children: [
@@ -3661,6 +3663,8 @@ class _AmStyleFullPlayerState extends State<AmStyleFullPlayer>
                     !widget.dockMode &&
                     PlayerWidePane.bandFits(
                       innerHeight: content.maxHeight - gutter * 2,
+                      innerWidth:
+                          content.maxWidth * leftFraction - gutter * 2,
                     );
                 return Row(
               children: [

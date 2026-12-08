@@ -133,15 +133,20 @@ class BottomChromeScope extends InheritedWidget {
   /// 高度及系统手势区合并计算。使用 [collapseStateOf] 快照，避免订阅导航栏
   /// 收起动画而令整页随每帧重建。
   ///
-  /// **宽屏同排（玻璃 + 宽 > 高）恒返回 0**：那条胶囊与 Dock 并排坐在同一段
-  /// Dock 槽位里，页面按 `MediaQuery.padding.bottom` 避让一次就够；再叠 76dp
-  /// 会让列表底部露出一整条空带（见 `glass_wide_row.dart`）。
+  /// **宽屏同排（玻璃 + 宽 > 高）返回胶囊那一段 [BottomChromeDimens.discReservedBottom]**。
+  /// 早先这里返回 0，理由是「胶囊与 Dock 并排坐在同一段 Dock 槽位里，页面按
+  /// `MediaQuery.padding.bottom` 避让一次就够」；但二者在玻璃态下都是**悬浮**
+  /// 绘制、不占布局高度，而车机的 `padding.bottom` 恒为 0（没有系统手势条），
+  /// 于是最后一行直接被压住（2026-12-08 七分屏发现页实测）。同排与堆叠的唯一
+  /// 差别是「两件并排 vs 两件叠放」，避让口径都该是「让出可见 chrome」。
   static double playerContentBottomInsetOf(
     BuildContext context, {
     required bool hasPlayer,
   }) {
     if (!hasPlayer) return 0.0;
-    if (glassWideRowActive(MediaQuery.sizeOf(context))) return 0.0;
+    if (glassWideRowActive(MediaQuery.sizeOf(context))) {
+      return BottomChromeDimens.discReservedBottom;
+    }
     final state = collapseStateOf(context);
     final navigationInset = state.hasBottomChrome
         ? BottomChromeDimens.navBarWithLabelHeight +

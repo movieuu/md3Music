@@ -1,10 +1,12 @@
 name: Build BYD Release APK
 
 # 比亚迪车机构建（正式版与测试版共用这一个 workflow）。
-# 分支约定：
-#   main        = 上游镜像，逐字节等于 zzyoxml/md3Music 的 rust-local-force
-#   byd-release = main + 车机适配（小迪语音 + 白名单包名 + 显示名），正式版从这里触发
-#   byd-test    = byd-release + 试验性改动，测试包从这里触发并勾选 prerelease
+# 分支约定（2026-12-08 起，只保留两条）：
+#   main     = 正式版。上游 v6.5.0 + 车机适配（小迪语音 / 白名单包名 / 显示名 /
+#              Dock 避让 / 设置页裁剪），正式包从 main 触发、prerelease 留空。
+#   byd-test = 测试版。需要验证时把 main 的内容 + 当次试验改动推到这里（force），
+#              测试包从 byd-test 触发并勾 prerelease。
+# 上游镜像分支已取消：跟进上游 tag 时以该 tag 的树重建 main，再移植我们的文件。
 # 包名 com.netease.cloudmusic.iot（小迪第三方音乐白名单），显示名「汽水音乐」。
 # 签名：用仓库 Secrets 里的固定密钥（BYD_KEYSTORE_B64 等）签名，缺失直接失败。
 # 不要退回 debug 签名 —— CI 的 debug keystore 每次都是新随机生成的，包与包之间无法覆盖安装。
@@ -30,6 +32,11 @@ on:
         default: false
       application_id:
         description: '应用包名；留空 = 小迪白名单 com.netease.cloudmusic.iot。改成别的值会产出一个独立应用（与现有安装并存、不能覆盖、数据不共享）'
+        required: false
+        type: string
+        default: ''
+      release_notes:
+        description: '本次更新（只写这一次的改动，一行一条）。留空则自动取最近 10 条提交标题'
         required: false
         type: string
         default: ''
@@ -158,6 +165,18 @@ jobs:
             echo "$note"
             echo "__NOTE__"
           } >> "$GITHUB_OUTPUT"
+          # 发布说明只写「本次」更新，不再累积历史。
+          # 填了 release_notes 就原样用；留空兜底取最近 10 条提交标题（剔除上游快照提交）。
+          notes="${{ inputs.release_notes }}"
+          if [[ -z "$notes" ]]; then
+            notes="$(git log --pretty='- %s' -n 10 | grep -v '^- public export$' || true)"
+            notes="${notes}"$'\n\n'"> 本次未填写发布说明，以上为最近提交标题（自动生成）。"
+          fi
+          {
+            echo "notes<<__NOTES__"
+            echo "$notes"
+            echo "__NOTES__"
+          } >> "$GITHUB_OUTPUT"
           echo "BYD version: $app"
 
       - name: Build release APK
@@ -205,7 +224,11 @@ jobs:
           body: |
             ${{ steps.ver.outputs.note }}
 
-            ## 汽水音乐 · 比亚迪车机版
+            ## 本次更新
+
+            ${{ steps.ver.outputs.notes }}
+
+            ## 版本信息
 
             - **BYD 版本：** ${{ steps.ver.outputs.app }}
             - **官方基线版本：** ${{ steps.ver.outputs.official }}
@@ -215,74 +238,12 @@ jobs:
             - **分支：** `${{ github.ref_name }}`
             - **提交：** `${{ github.sha }}`
 
-            **本次变更（相对 1.11）**
-
-            - **修复：开液态玻璃后「外观」点不到**。玻璃态下搜索框是浮层，靠
-              `MediaQuery.padding` 给列表注入让位值；而列表自己写了显式 `padding`，
-              `ScrollView` 就不再消费 MediaQuery，顶部让位被整段吞掉 —— 首项
-              「外观」画在浮顶栏底下，看得见、点不到。现改为读注入后的真实内衬，
-              首项回到搜索框下方（双列布局的左列同样修了）。
-            - **默认图标统一成音符**。此前桌面图标来自 activity-alias（音符），而
-              `applicationInfo.icon` 还指着上游那枚人物插画，于是比亚迪地图的媒体
-              卡片、最近任务里显示的仍是插画。现在两处同源。
-            - **桌面布局重新锁回隐藏**。1.11 放出来试的结果：桌面外壳下的歌词条与
-              歌曲控制条依旧被车联 Dock 压住，与 2026-12-02 那次现象完全一致，
-              说明不是 rail 宽度的问题。设置里「桌面布局」「侧边栏宽度」入口一并撤掉。
-            - **新增设置导出 / 导入**（1.12 起）：「设置 → 关于 → 设置备份」，导出到
-              `下载/MD3Music/*.json`，不含账号与歌单；换包名重装后导入即可恢复界面、
-              歌词、音效、Dock 避让等全部本地设置。
-            - **包名可按构建切换**：本版 `${{ steps.ver.outputs.app_id }}`。
-
-            **基线仍是上游 v6.5.0** —— 液态玻璃界面全面接入（发现、搜索、本地
-            音乐、云盘、歌手、榜单、评论、弹层与设置）、状态栏歌词、AM 歌词长按选择、
-            ALAC 软解、桌面图标四选一、播放页封面跟手翻转切歌等。车机侧适配
-            （小迪语音、白名单包名、显示名、Dock 避让、设置页裁剪）已按新结构重建。
-
-            基线为上游提交，在**不改动任何界面设计**的前提下叠加两件事：
-
-            **小迪语音**：点歌、播放/暂停、上一首/下一首、打开应用、当前播放状态上报。
-            「播放音乐 / 随便放首歌」这类没有具体目标的指令也会直接起播发现电台
-            （补上了酷我车机协议那批 action 的清单声明——此前广播根本到不了本应用，
-            所以这类指令连个回执都没有）。
-
-            **车机底部 Dock 避让**：车联 Dock 是绘在 App 之上的系统悬浮窗、不产生
-            WindowInsets，`SafeArea` 挡不住。本版把这段没被上报的底部净空补进
-            `MediaQuery`，首页迷你播放条、播放页传输行、设置页列表因此不再被压住。
-            高度可在「播放 → 屏幕与视频 → 底部 Dock 避让」调整，0 = 关闭；
-            开「横屏隐藏状态栏」进入沉浸态时自动让位（那时 Dock 已被系统收起）。
-
-            **播放页「不再推荐」**：放「发现」电台的歌时，红心左边多一枚踩——上报
-            不喜欢并自动切下一首，与首页卡片上那枚踩同一套行为。只在当前歌确实
-            来自发现电台时出现：反馈靠电台批次的令牌定位，普通歌单 / 搜索来的歌
-            报不进去。
-
-            **手机遥控网页**：车机与手机在同一个 Wi-Fi 时，手机浏览器打开
-            `http://<车机IP>:17888/` 即可遥控——播放/暂停、上一首/下一首、拖进度、
-            调音量、切循环与随机、点播队列里的歌、搜歌点播。入口在「设置 → AI 代理 →
-            手机遥控网页」，点一下出二维码，手机直接扫（车机 DHCP 不给固定 IP，
-            地址会随重启变化，扫码比记 IP 可靠）。需先开启「启用 MCP 服务」和
-            「允许局域网访问」；首次连接在车机上点一次「允许」完成配对，
-            令牌存在手机浏览器里，之后打开即用。
-
-            **设置页调整**：本车机马达不响应（系统有 Vibrator、调用不报错，但实机
-            一点感觉都没有），「震动反馈」整页连同开关一起摘掉，全站震动闸门恒关
-            ——省掉每次点击白走的一趟原生通道加 300ms 看门狗。「播放」和
-            「主页管理」挪到「界面与显示」，排在「歌词」下面；「缓存与数据」
-            不再单独占一个入口，整块并进「关于」，紧接「当前渲染引擎」下面。
-
-            **续播时限 1 小时**：中断播放超过一小时再打开 App，不再续上昨天那份
-            队列，而是重新拉一批首页发现（第一首起播、队列自动续补）。一小时内
-            回来仍照旧接着放。判据是「最后一次播放活动」的落盘时刻，正在播的
-            不算中断——车机放一整晚歌，第二天早上队列不会莫名被换掉。
-            关着「启动自动播放」时只换队列不发声，点播放即从新列表第一首开始。
-
             ### 下载
             - `MD3Music-BYD-${{ steps.ver.outputs.byd }}${{ steps.ver.outputs.pkgtag }}-arm64.apk` — lite / release / arm64-v8a
 
-            > 从 `byd-1.1` 及更早版本升级：那些包用的是 CI 随机调试签名，需先卸载一次再安装本版；
-            > 从本版起签名已固定，后续版本可直接覆盖安装，登录与数据保留。
+            > 签名固定（同一把密钥），可直接覆盖安装，登录与数据保留。
           prerelease: ${{ inputs.prerelease }}
-          generate_release_notes: true
+          generate_release_notes: false
           files: build/app/outputs/flutter-apk/MD3Music-BYD-*.apk
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

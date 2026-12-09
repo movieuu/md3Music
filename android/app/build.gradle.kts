@@ -113,12 +113,13 @@ android {
     defaultConfig {
         // CI 的原子随身听兼容包只覆盖 applicationId；namespace、Kotlin 包路径和
         // MethodChannel 名保持不变，避免复制或改写原生代码。
-        // BYD 车机分支：默认使用小迪白名单里的网易云 IoT 包名。
-        // 小迪的第三方音乐注册只接受白名单包名（见 ddMusic/lx-music-Byd），
-        // com.md3music.md3music 会被静默丢弃。需要恢复原包名时构建传
-        // -Pmd3ApplicationId=com.md3music.md3music。
+        // BYD 车机分支：**2.0 起默认包名 = com.luna.music**（汽水音乐用的包名）。
+        // 它同时在车机侧的多窗口白名单里 —— 换成它才拿得到 3:7 / 7:3 分屏，
+        // 这是 2026-12-07 真机验证过的；分屏逻辑本身一行都不在 App 内。
+        // 旧包名 com.netease.cloudmusic.iot（小迪第三方音乐白名单）自 2.0 起停用，
+        // 需要时仍可构建传 -Pmd3ApplicationId=com.netease.cloudmusic.iot。
         applicationId = providers.gradleProperty("md3ApplicationId")
-            .getOrElse("com.netease.cloudmusic.iot")
+            .getOrElse("com.luna.music")
         minSdk = flutter.minSdkVersion
         targetSdk = 35
         versionCode = flutter.versionCode

@@ -97,7 +97,11 @@ class LyricsViewState extends State<LyricsView> {
   List<String?> _auxDisplayTexts = const <String?>[];
 
   // ListView 顶部 padding
-  static const double _topPadding = 100.0;
+  //
+  // 全屏 100：首行也能滚到视口中部，上下对称留白符合阅读习惯。
+  // 窄栏（分屏）收到 56：视口本来就矮，100 会让前几行整体被压在偏下位置，
+  // 白白吃掉一整行的空间（2026-12-09 真机反馈：三分屏歌词区上下都空太多）。
+  double get _topPadding => _narrowLyricsPane ? 56.0 : 100.0;
 
   // tv: 歌词页遥控焦点状态机与逐行 FocusNode 登记表。
   //
@@ -511,9 +515,12 @@ class LyricsViewState extends State<LyricsView> {
     final viewportHeight = _scrollController.position.viewportDimension;
     if (viewportHeight <= 0) return;
 
-    // 行高自适应后各行高度不同，用累计偏移定位当前行顶部
+    // 行高自适应后各行高度不同，用累计偏移定位当前行顶部。
+    // 当前行落在视口 40%（全屏）/ 32%（窄栏）处 —— 窄栏视口矮，往上提一点
+    // 才能在下半屏多露出一行（2026-12-09 真机反馈：三分屏歌词上下都空太多）。
+    final anchor = _narrowLyricsPane ? 0.32 : 0.4;
     final targetOffset =
-        _topPadding + _lineTopOffsets[index] - viewportHeight * 0.4;
+        _topPadding + _lineTopOffsets[index] - viewportHeight * anchor;
     final clampedOffset =
         targetOffset.clamp(0.0, _scrollController.position.maxScrollExtent);
 
@@ -916,7 +923,7 @@ class LyricsViewState extends State<LyricsView> {
             onPointerCancel: (_) => _onPointerUp(PointerUpEvent()),
             child: ListView.builder(
               controller: _scrollController,
-              padding: const EdgeInsets.symmetric(
+              padding: EdgeInsets.symmetric(
                 vertical: _topPadding,
                 horizontal: 24,
               ),

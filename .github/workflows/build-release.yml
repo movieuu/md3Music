@@ -7,7 +7,7 @@ name: Build BYD Release APK
 #   byd-test = 测试版。需要验证时把 main 的内容 + 当次试验改动推到这里（force），
 #              测试包从 byd-test 触发并勾 prerelease。
 # 上游镜像分支已取消：跟进上游 tag 时以该 tag 的树重建 main，再移植我们的文件。
-# 包名 com.netease.cloudmusic.iot（小迪第三方音乐白名单），显示名「汽水音乐」。
+# 包名 com.luna.music（汽水音乐，同时进车机 3:7 / 7:3 分屏白名单），显示名「汽水音乐」。
 # 签名：用仓库 Secrets 里的固定密钥（BYD_KEYSTORE_B64 等）签名，缺失直接失败。
 # 不要退回 debug 签名 —— CI 的 debug keystore 每次都是新随机生成的，包与包之间无法覆盖安装。
 #
@@ -31,7 +31,7 @@ on:
         type: boolean
         default: false
       application_id:
-        description: '应用包名；留空 = 小迪白名单 com.netease.cloudmusic.iot。改成别的值会产出一个独立应用（与现有安装并存、不能覆盖、数据不共享）'
+        description: '应用包名；留空 = com.luna.music（汽水音乐，同时进车机分屏白名单）。改别的值会产出一个独立应用（并存、不能覆盖、数据不共享）'
         required: false
         type: string
         default: ''
@@ -134,15 +134,16 @@ jobs:
           else
             byd="1.${{ github.run_number }}"
           fi
-          # 包名：留空即小迪白名单里的网易云 IoT 包名。传别的值（如 com.luna.music）
-          # 会产出一个**独立应用** —— 与现有安装并存、不能覆盖安装、数据不共享，
-          # 所以文件名 / tag 都带上包名末段做区分（如 -luna），避免和正式包混淆。
+          # 包名：留空即 com.luna.music（汽水音乐，同时进车机 3:7 / 7:3 分屏白名单）。
+          # 传别的值会产出一个**独立应用** —— 与现有安装并存、不能覆盖安装、
+          # 数据不共享，所以文件名 / tag 都带上包名末段做区分（如 -netease），
+          # 避免和正式包混淆。默认包名不再带后缀，2.0 起的正式包就是 byd-X.Y。
           app_id="${{ inputs.application_id }}"
-          if [[ -z "$app_id" ]]; then app_id="com.netease.cloudmusic.iot"; fi
-          if [[ "$app_id" == "com.netease.cloudmusic.iot" ]]; then
+          if [[ -z "$app_id" ]]; then app_id="com.luna.music"; fi
+          if [[ "$app_id" == "com.luna.music" ]]; then
             pkgtag=""
           else
-            # com.luna.music → "-luna-music"：去掉 com. 前缀、点转横线，既短又不含糊。
+            # com.netease.cloudmusic.iot → "-netease-cloudmusic-iot"
             pkgtag="-$(printf '%s' "$app_id" | sed 's/^com\.//' | tr '.' '-')"
           fi
           app="byd-${byd}${pkgtag} (${official})"

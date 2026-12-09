@@ -4213,7 +4213,12 @@ class _FullPlayerState extends State<FullPlayer>
     // 见 playerBottomDesignInset —— 关闭时页签条就在这一列最底部撑开了视觉下缘，10 即可；
     // 开启后它升到顶栏、传输行成了最底元素，同一个 10 会贴住屏底。
     final bottomInset = MediaQuery.of(context).viewPadding.bottom;
-    final baseBottom = playerBottomDesignInset(expanded: isExpanded);
+    final designInset = playerBottomDesignInset(expanded: isExpanded);
+    // 窄栏（三分屏）把设计留白从 16 收到 6：进度条整体下移 10dp，歌词区底部
+    // 跟着往下让（2026-12-09 真机反馈）。页签条占位（圆点开启 = 40）时不压，
+    // 否则会把它顶到屏外。
+    final narrowPane = MediaQuery.sizeOf(context).width < 500;
+    final baseBottom = narrowPane && designInset <= 16 ? 6.0 : designInset;
     final baseGap = isExpanded ? 8.0 : 28.0;
 
     return Padding(

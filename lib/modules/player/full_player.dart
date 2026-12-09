@@ -3915,11 +3915,17 @@ class _FullPlayerState extends State<FullPlayer>
             Expanded(
               child: LayoutBuilder(
                 builder: (context, constraints) {
-                  final maxSize = (constraints.maxWidth - 32)
+                  // 三分屏（面板 ≈ 384dp）里封面明显偏小：原来固定留 32dp 水平、
+                  // 72dp 垂直余量，在这么窄的栏里等于把封面又削掉一圈。窄容器
+                  // 收到 12 / 36，封面能吃满可用高度（2026-12-09 真机反馈）。
+                  final narrowPane = constraints.maxWidth < 420;
+                  final insetX = narrowPane ? 12.0 : 32.0;
+                  final insetY = narrowPane ? 36.0 : 72.0;
+                  final maxSize = (constraints.maxWidth - insetX)
                       .clamp(0.0, 380.0)
                       .clamp(
                         0.0,
-                        (constraints.maxHeight - 72).clamp(
+                        (constraints.maxHeight - insetY).clamp(
                           0.0,
                           double.infinity,
                         ),

@@ -560,7 +560,9 @@ class LyricsViewState extends State<LyricsView> {
     final n = _parsedLyrics.length;
     final wrapHeight = _wrapLineHeight;
     // 行间留白：把单行行距补足到 fontSize * lineSpacing（不足则为 0）
-    final spacingExtra = fontSize * (_prefs.lineSpacing - wrapHeight);
+    // 窄栏用压缩后的行距（见 [_effectiveLineSpacing]），否则三分屏里
+    // 「字号收小了、行距还是 1.5 倍」会显得空、也放不下更多行。
+    final spacingExtra = fontSize * (_effectiveLineSpacing - wrapHeight);
     _lineSpacingExtra = spacingExtra > 0 ? spacingExtra : 0.0;
     final bool balanced = _prefs.lineBalance;
     // Windows 使用内置字体（单档 Medium 500）时，请求字重高于 500 一律回落，
@@ -685,8 +687,27 @@ class LyricsViewState extends State<LyricsView> {
   /// 必须与渲染用的 `TextStyle.height` 保持一致，否则测量出的容器高度与实际
   /// 文本块高不符，长歌词会被裁切或多出空白。
   double get _wrapLineHeight {
-    final scaled = _prefs.lineSpacing * _wrapLineHeightFactor;
-    return scaled > _minWrapLineHeight ? scaled : _minWrapLineHeight;
+    final scaled = _effectiveLineSpacing * _wrapLineHeightFactor;
+    final floor = _narrowLyricsPane ? _minNarrowWrapLineHeight : _minWrapLineHeight;
+    return scaled > floor ? scaled : floor;
+  }
+
+  /// 歌词区是否是分屏窄栏（三分屏 ≈ 336dp、七分屏右栏 ≈ 368dp）。
+  ///
+  /// 用最近一次布局宽度判断：`_ensureLayout` 在每次 build 的 LayoutBuilder 里
+  /// 先跑，测量与渲染读到的必然是同一个值。
+  bool get _narrowLyricsPane =>
+      _lastLayoutWidth > 0 && _lastLayoutWidth < 420;
+
+  /// 窄栏下的有效行距系数：压到 1.35 封顶。
+  ///
+  /// 用户把字号调到 30 时 `lineSpacing` 常也拉到上限，乘出来的行距在全屏好看、
+  /// 在 336dp 的栏里就是「一行字配两行空白」。窄栏封到 1.35 后一屏能多出一到
+  /// 两行，且不影响全屏（[_narrowLyricsPane] 为 false 时原样返回）。
+  double get _effectiveLineSpacing {
+    final base = _prefs.lineSpacing;
+    if (!_narrowLyricsPane) return base;
+    return base > 1.35 ? 1.35 : base;
   }
 
   /// 换行内部行距相对整体行间距的比例
@@ -695,6 +716,10 @@ class LyricsViewState extends State<LyricsView> {
   /// 换行内部行距下限（避免英文 descenders 被裁切）
   static const double _minWrapLineHeight = 1.4;
 
+  /// 窄栏下的换行行距下限：1.4 在 336dp 栏里偏松，收到 1.26 仍能容下
+  /// 中文方块字与英文 descender（实测行高 = 字号 × 1.26 时笔画不贴边）。
+  static const double _minNarrowWrapLineHeight = 1.26;
+
   double _auxiliaryFontSize(double fontSize) {
     final scaled = fontSize * 0.7;
     return scaled > 12 ? scaled : 12;
@@ -702,14 +727,32 @@ class LyricsViewState extends State<LyricsView> {
 
   /// 按可用宽度收敛后的歌词字号（见 build 里 LayoutBuilder 处的说明）。
   ///
-  /// - 上限 = 可用宽 / 17，约等于「一行 17 个半角宽」；
-  /// - 但最多压到用户值的 65%：用户把字号调小是他明确的选择，不该被二次放大；
-  /// - 宽到装得下用户字号时（全屏 / 桌面），结果恒等于用户值，行为不变。
-  static double _effectiveFontSize(double availableWidth, double userFontSize) {
+  /// 除数按**窗口宽度**分三档，而不是只看歌词区宽度：
+  /// - 三分屏整窗只有 ~384dp，歌词区就是整窗宽，用户对「字占满整屏」的
+  ///   观感更敏感 → 除数 22（≈ 一行 10 个汉字），字号压得最狠；
+  /// - 七分屏窗口 756dp、歌词只占右栏一半，字号相对整屏本来就小 → 除数 18.5，
+  ///   只温和收敛（真机反馈：三分屏嫌大、七分屏只需「多显示一行」）；
+  /// - 全屏（≥ 900dp）用 17，算出的上限远大于用户值，行为完全不变。
+  ///
+  /// 下限取用户值的 50%：字号 30 在三分屏落到 15 左右，一屏能看五六行；
+  /// 用户把字号调小（≤ 默认 15）时按宽度算出的上限更大，结果恒等于用户值，
+  /// 不会被二次放大。
+  static double _effectiveFontSize(
+    double availableWidth,
+    double windowWidth,
+    double userFontSize,
+  ) {
     if (!availableWidth.isFinite || availableWidth <= 0) return userFontSize;
     if (!userFontSize.isFinite || userFontSize <= 0) return userFontSize;
-    final byWidth = availableWidth / 17;
-    final floor = userFontSize * 0.65;
+    final divisor = windowWidth <= 0
+        ? 17.0
+        : windowWidth < 500
+        ? 22.0
+        : windowWidth < 900
+        ? 18.5
+        : 17.0;
+    final byWidth = availableWidth / divisor;
+    final floor = userFontSize * 0.5;
     final cap = byWidth < floor ? floor : byWidth;
     return userFontSize < cap ? userFontSize : cap;
   }
@@ -859,7 +902,11 @@ class LyricsViewState extends State<LyricsView> {
           // （2026-12-08 真机截图）。这里给一个按栏宽算出的上限：一行至少容得下
           // 约 17 个半角宽（≈ 8 个汉字），并且最多压到用户字号的 65%——全屏时
           // 不触发（1280dp → 上限远大于用户值），手机上也只是温和收敛。
-          final fontSize = _effectiveFontSize(availableWidth, userFontSize);
+          final fontSize = _effectiveFontSize(
+            availableWidth,
+            MediaQuery.sizeOf(context).width,
+            userFontSize,
+          );
           // 非当前行仍是歌词内容，下限取 12（与 LyricLayout 的可读下限一致）
           final otherFontSize = (fontSize - 3).clamp(12.0, fontSize);
           _ensureLayout(availableWidth, fontSize, fontFamily);

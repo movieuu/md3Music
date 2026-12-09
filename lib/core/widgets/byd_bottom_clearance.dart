@@ -37,6 +37,13 @@
 /// 静默失效、且无法在界面上分辨，反而更难排查。高度由设置页
 /// 「播放 → 屏幕与视频 → 底部 Dock 避让」控制，0 即关闭；
 /// 其他平台（Windows / TV）逐像素不变。
+///
+/// ## 分屏时自动让位（2026-12-09）
+///
+/// 三分屏 / 七分屏下系统把本窗口排在 Dock **之上**，窗口底部不与 Dock 重叠，
+/// 可用区域已经扣好了。这时再补这段净空，迷你播放条和播放页控制条就会离
+/// Dock 空出一大截（真机反馈：底栏「抬得异常高」，全屏却正常）。判据是
+/// 「窗口宽度 < 显示屏宽度」——`Display` 在分屏下仍报告整块屏幕的物理尺寸。
 library;
 
 import 'dart:io';
@@ -81,7 +88,7 @@ class BydBottomClearance extends StatelessWidget {
       builder: (BuildContext context, Widget? _) {
         final clearance = context.watch<CarModeProvider>().dockClearanceDp;
         // 供「居中布局」自行消费（见 activeClearance 注释）。
-        activeClearance = _applies(clearance) ? clearance : 0;
+        activeClearance = _applies(context, clearance) ? clearance : 0;
         if (activeClearance <= 0) return child;
 
         final mq = MediaQuery.of(context);
@@ -102,11 +109,42 @@ class BydBottomClearance extends StatelessWidget {
     );
   }
 
-  bool _applies(double clearance) {
+  bool _applies(BuildContext context, double clearance) {
     if (kIsWeb || !Platform.isAndroid) return false;
     if (!clearance.isFinite || clearance <= 0) return false;
     if (kPlayerLandscapeImmersiveActive.value) return false;
     if (kPlayerZenImmersiveActive.value) return false;
+    // 分屏（3:7 / 7:3）时系统把本窗口排在 Dock **之上**，窗口底部不与 Dock
+    // 重叠，系统已经把可用区域扣好了。再补这段净空会让迷你播放条、播放页
+    // 控制条离 Dock 空出一大截（2026-12-09 真机反馈：三分屏 / 七分屏底栏
+    // 抬得过高，全屏正常）。全屏时窗口 = 屏幕，照旧补。
+    if (_isSplitScreen(context)) return false;
     return true;
+  }
+
+  /// 当前窗口是否只是屏幕的一部分（Android 多窗口 / 分屏）。
+  ///
+  /// 判据一：窗口宽度 < 显示屏宽度。`Display` 来自 PlatformDispatcher，在分屏下
+  /// 仍报告**整块屏幕**的物理尺寸；`MediaQuery` 报的是**本窗口**的逻辑尺寸，
+  /// 两者不一致即说明被系统裁过。
+  ///
+  /// 判据二（兜底）：窗口宽高比 < 1.5。个别引擎版本里 `Display` 也跟着窗口走，
+  /// 判据一会失效。车机全屏固定 16:9（≈1.78），三分屏 ≈0.53、七分屏 ≈1.24，
+  /// 分界 1.5 足够宽松，不会把全屏误判成窗口。
+  bool _isSplitScreen(BuildContext context) {
+    final size = MediaQuery.sizeOf(context);
+    if (size.width <= 0 || size.height <= 0) return false;
+    try {
+      final display = View.of(context).display;
+      final screenWidth = display.size.width / display.devicePixelRatio;
+      if (screenWidth.isFinite &&
+          screenWidth > 0 &&
+          size.width < screenWidth - 8) {
+        return true;
+      }
+    } catch (_) {
+      // 老引擎 / 非预期平台：落到宽高比判断。
+    }
+    return size.width / size.height < 1.5;
   }
 }

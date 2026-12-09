@@ -4384,11 +4384,16 @@ class _AmStyleFullPlayerState extends State<AmStyleFullPlayer>
             Expanded(
               child: LayoutBuilder(
                 builder: (context, constraints) {
-                  final maxSize = (constraints.maxWidth - 32)
+                  // 窄容器（三分屏 ≈ 384dp）收小留白，让封面吃满可用高度。
+                  // 与 full_player.dart 同一口径，两套播放页观感保持一致。
+                  final narrowPane = constraints.maxWidth < 420;
+                  final insetX = narrowPane ? 12.0 : 32.0;
+                  final insetY = narrowPane ? 36.0 : 72.0;
+                  final maxSize = (constraints.maxWidth - insetX)
                       .clamp(0.0, 380.0)
                       .clamp(
                         0.0,
-                        (constraints.maxHeight - 72).clamp(
+                        (constraints.maxHeight - insetY).clamp(
                           0.0,
                           double.infinity,
                         ),

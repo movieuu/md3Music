@@ -89,10 +89,11 @@ class VoiceSearchBridge {
   /// `AUTOVOICE_RECOMMEND`，偶尔还会塞进点播槽位、关键字是「音乐」这种泛词），
   /// 原生侧三条入口都汇到这里。
   ///
-  /// - **正在播**：换一批。同一句话（「随便放首歌」）在音乐已经在响的时候，
-  ///   用户要的是「换点别的」，不是「什么都不做」——2026-12-08 真机反馈：
-  ///   原来这里直接 return，表现成语音完全没反应。改从当前电台重新拉一批，
-  ///   起播第一首（电台档位沿用用户上次选的，不擅自换台）。
+  /// - **正在播**：先播**队列下一首**。同一句话（「随便放首歌」）在音乐已经在
+  ///   响的时候，用户要的是「换一首」，而不是把整个队列换成另一批推荐——
+  ///   2026-12-09 真机反馈：正在放首页发现那首时说这句，重拉队列会让「上一首」
+  ///   回到推荐批次的另一首，与用户的听歌上下文脱节。只有队列只剩一首、或已
+  ///   在末尾且未开列表循环（[PlayerProvider.next] 会停播）时才退回重拉一批。
   /// - **暂停中**：按「继续播放」处理，不打断队列（这时用户要的是接着听）。
   /// - **空队列**：从发现电台拉一批起播，并挂上续播器让它一直放下去。
   ///
@@ -108,9 +109,17 @@ class VoiceSearchBridge {
       await player.resume();
       return;
     }
-    // 正在播放：落到下面的「拉一批新的」分支。
     if (player.currentSong != null) {
-      debugPrint('[VoiceSearch] playRandom → 正在播放，换一批');
+      final playlist = player.playlist;
+      final canAdvance = playlist.length > 1 &&
+          (player.currentIndex < playlist.length - 1 ||
+              player.loopMode != AppLoopMode.off);
+      if (canAdvance) {
+        debugPrint('[VoiceSearch] playRandom → 正在播放，切队列下一首');
+        await player.next();
+        return;
+      }
+      debugPrint('[VoiceSearch] playRandom → 队列已到底，换一批');
     }
 
     final kugou = _kugou;

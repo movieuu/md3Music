@@ -125,10 +125,17 @@ jobs:
 
       - name: Resolve BYD version
         id: ver
+        # 一律经环境变量注入：release_notes 里会出现反引号（`com.luna.music`），
+        # 直接内联进 run 的双引号会被 shell 当命令替换，报「command not found」。
+        env:
+          INPUT_BYD_VERSION: ${{ inputs.byd_version }}
+          INPUT_PRERELEASE: ${{ inputs.prerelease }}
+          INPUT_APP_ID: ${{ inputs.application_id }}
+          INPUT_RELEASE_NOTES: ${{ inputs.release_notes }}
         run: |
           set -euo pipefail
           official="$(grep -m1 '^version:' pubspec.yaml | sed 's/^version:[[:space:]]*//' | cut -d+ -f1)"
-          override="${{ inputs.byd_version }}"
+          override="$INPUT_BYD_VERSION"
           if [[ -n "$override" ]]; then
             byd="$override"
           else
@@ -138,7 +145,7 @@ jobs:
           # 传别的值会产出一个**独立应用** —— 与现有安装并存、不能覆盖安装、
           # 数据不共享，所以文件名 / tag 都带上包名末段做区分（如 -netease），
           # 避免和正式包混淆。默认包名不再带后缀，2.0 起的正式包就是 byd-X.Y。
-          app_id="${{ inputs.application_id }}"
+          app_id="$INPUT_APP_ID"
           if [[ -z "$app_id" ]]; then app_id="com.luna.music"; fi
           if [[ "$app_id" == "com.luna.music" ]]; then
             pkgtag=""
@@ -147,7 +154,7 @@ jobs:
             pkgtag="-$(printf '%s' "$app_id" | sed 's/^com\.//' | tr '.' '-')"
           fi
           app="byd-${byd}${pkgtag} (${official})"
-          if [[ "${{ inputs.prerelease }}" == "true" ]]; then
+          if [[ "$INPUT_PRERELEASE" == "true" ]]; then
             if [[ -z "$pkgtag" ]]; then
               note='> **测试包（Pre-release）**：用于在车机上验证新基线，功能可能与正式版有出入。包名与签名不变，可直接覆盖安装；回退时重装上一个正式版即可。'
             else
@@ -168,7 +175,7 @@ jobs:
           } >> "$GITHUB_OUTPUT"
           # 发布说明只写「本次」更新，不再累积历史。
           # 填了 release_notes 就原样用；留空兜底取最近 10 条提交标题（剔除上游快照提交）。
-          notes="${{ inputs.release_notes }}"
+          notes="$INPUT_RELEASE_NOTES"
           if [[ -z "$notes" ]]; then
             notes="$(git log --pretty='- %s' -n 10 | grep -v '^- public export$' || true)"
             notes="${notes}"$'\n\n'"> 本次未填写发布说明，以上为最近提交标题（自动生成）。"

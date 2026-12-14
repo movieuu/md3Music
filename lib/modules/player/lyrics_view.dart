@@ -735,11 +735,10 @@ class LyricsViewState extends State<LyricsView> {
   /// 按可用宽度收敛后的歌词字号（见 build 里 LayoutBuilder 处的说明）。
   ///
   /// 除数按**窗口宽度**分三档，而不是只看歌词区宽度：
-  /// - 三分屏整窗只有 ~400dp（播放页 600dp 以下走窄版布局，与这条分界重合），
-  ///   歌词区就是整窗宽，用户对「字占满整屏」的观感更敏感 → 除数 22
-  ///   （≈ 一行 22 个汉字），字号压得最狠；
-  /// - 七分屏窗口 ~756dp、歌词只占右栏一半，字号相对整屏本来就小 → 除数 19，
-  ///   只温和收敛（真机反馈：三分屏嫌大、七分屏只需「多显示一行」）；
+  /// - 三分屏整窗只有 ~400dp，歌词区就是整窗宽，用户对「字占满整屏」的
+  ///   观感更敏感 → 除数 20（≈ 一行 20 个汉字），字号压得最狠；
+  /// - 七分屏窗口 ~614dp、歌词只占一栏，字号相对整屏本来就小 → 除数 22，
+  ///   只温和收敛（2.1 实测这档观感已认可，别动）；
   /// - 全屏（≥ 900dp）用 17，算出的上限远大于用户值，行为完全不变。
   ///
   /// 下限取**绝对值 13px**（此前是「用户字号 × 50%」）：那个相对下限在用户把
@@ -755,10 +754,10 @@ class LyricsViewState extends State<LyricsView> {
     if (!userFontSize.isFinite || userFontSize <= 0) return userFontSize;
     final divisor = windowWidth <= 0
         ? 17.0
-        : windowWidth < 620
-        ? 22.0
+        : windowWidth < 500
+        ? 20.0
         : windowWidth < 900
-        ? 19.0
+        ? 22.0
         : 17.0;
     final byWidth = availableWidth / divisor;
     final cap = byWidth < 13.0 ? 13.0 : byWidth;

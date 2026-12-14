@@ -4218,8 +4218,11 @@ class _FullPlayerState extends State<FullPlayer>
     // 跟着往下让（2026-12-09 真机反馈）。页签条占位（圆点开启 = 40）时不压，
     // 否则会把它顶到屏外。
     final narrowPane = MediaQuery.sizeOf(context).width < 500;
-    final baseBottom = narrowPane && designInset <= 16 ? 6.0 : designInset;
-    final baseGap = isExpanded ? 8.0 : 28.0;
+    final baseBottom = narrowPane && designInset <= 16 ? 2.0 : designInset;
+    // 窄栏（三分屏）再把「进度条 ↔ 传输行」的间距从 28 收到 14：控件块是底锚
+    // 的 Column，收这一笔等于把进度条整条往下推，上方歌词区跟着多出 14dp
+    // （2026-12-14 真机反馈「进度条还是靠上，给上边腾点空间」）。
+    final baseGap = narrowPane ? 14.0 : (isExpanded ? 8.0 : 28.0);
 
     return Padding(
       padding: EdgeInsets.only(

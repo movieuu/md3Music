@@ -79,11 +79,10 @@ class LyricLayout {
   /// 的歌词直接吃用户字号 —— 两条路径必须一起收，否则用户换个播放页样式就
   /// 前功尽弃（用户此前正是「改了好像没改」，因为一直在用 AM 播放页）。
   ///
-  /// 分档按**窗口宽度**而不是歌词区宽度：三分屏整窗就是歌词区（<620dp ——
-  /// 播放页自己在 600dp 以下才走窄版布局，见 `isWidePlayerTabLayout`，所以这条
-  /// 分界与「窄版播放页」完全重合，除数 22 → 约 22 个汉字一行）；七分屏窗口
-  /// ~750dp、歌词只占一栏，除数 19（上限约 39px，用户字号通常小于它 → 原样
-  /// 返回，不打扰已经满意的观感）；全屏（≥900dp）直接返回用户值，一个像素都不动。
+  /// 分档按**窗口宽度**：三分屏整窗只有 ~400dp，除数 20 → 一行 20 个汉字
+  /// （2.1 用 22 时真机反馈「还能再大一档」，故收到 20）；七分屏窗口 ~614dp
+  /// 沿用 2.1 的 22（那档用户已经认可，不动）；全屏（≥900dp）直接返回用户值，
+  /// 一个像素都不动。
   ///
   /// 下限 13px：字号再小就跌破 [minThinWeightReadableFontSize]，细体笔画糊成一片。
   static double capForNarrowWindow(double size) {
@@ -92,7 +91,7 @@ class LyricLayout {
     // 免得预热用的字号与正式渲染的不是同一档。
     if (w <= 0) w = _windowWidthFromPlatform();
     if (w <= 0 || w >= 900) return size;
-    final double divisor = w < 620 ? 22.0 : 19.0;
+    final double divisor = w < 500 ? 20.0 : (w < 900 ? 22.0 : 17.0);
     final double byWidth = w / divisor;
     final double cap = byWidth < 13.0 ? 13.0 : byWidth;
     return size < cap ? size : cap;

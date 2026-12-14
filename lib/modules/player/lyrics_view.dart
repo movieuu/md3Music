@@ -735,15 +735,17 @@ class LyricsViewState extends State<LyricsView> {
   /// 按可用宽度收敛后的歌词字号（见 build 里 LayoutBuilder 处的说明）。
   ///
   /// 除数按**窗口宽度**分三档，而不是只看歌词区宽度：
-  /// - 三分屏整窗只有 ~384dp，歌词区就是整窗宽，用户对「字占满整屏」的
-  ///   观感更敏感 → 除数 22（≈ 一行 10 个汉字），字号压得最狠；
-  /// - 七分屏窗口 756dp、歌词只占右栏一半，字号相对整屏本来就小 → 除数 18.5，
+  /// - 三分屏整窗只有 ~400dp（播放页 600dp 以下走窄版布局，与这条分界重合），
+  ///   歌词区就是整窗宽，用户对「字占满整屏」的观感更敏感 → 除数 22
+  ///   （≈ 一行 22 个汉字），字号压得最狠；
+  /// - 七分屏窗口 ~756dp、歌词只占右栏一半，字号相对整屏本来就小 → 除数 19，
   ///   只温和收敛（真机反馈：三分屏嫌大、七分屏只需「多显示一行」）；
   /// - 全屏（≥ 900dp）用 17，算出的上限远大于用户值，行为完全不变。
   ///
-  /// 下限取用户值的 50%：字号 30 在三分屏落到 15 左右，一屏能看五六行；
-  /// 用户把字号调小（≤ 默认 15）时按宽度算出的上限更大，结果恒等于用户值，
-  /// 不会被二次放大。
+  /// 下限取**绝对值 13px**（此前是「用户字号 × 50%」）：那个相对下限在用户把
+  /// 字号调到 36~40 时会把上限顶回 18~20，等于白收敛 —— 2026-12-14 真机反馈
+  /// 「三分屏歌词还是很大，好像没改」正是这个下限在作祟。13px 与
+  /// [LyricLayout.minThinWeightReadableFontSize] 同档，再小细体就糊了。
   static double _effectiveFontSize(
     double availableWidth,
     double windowWidth,
@@ -753,14 +755,13 @@ class LyricsViewState extends State<LyricsView> {
     if (!userFontSize.isFinite || userFontSize <= 0) return userFontSize;
     final divisor = windowWidth <= 0
         ? 17.0
-        : windowWidth < 500
+        : windowWidth < 620
         ? 22.0
         : windowWidth < 900
-        ? 18.5
+        ? 19.0
         : 17.0;
     final byWidth = availableWidth / divisor;
-    final floor = userFontSize * 0.5;
-    final cap = byWidth < floor ? floor : byWidth;
+    final cap = byWidth < 13.0 ? 13.0 : byWidth;
     return userFontSize < cap ? userFontSize : cap;
   }
 

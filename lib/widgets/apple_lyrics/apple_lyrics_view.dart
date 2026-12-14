@@ -2075,6 +2075,9 @@ class _AppleLyricsViewState extends State<AppleLyricsView>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    // 回填窗口宽度：歌词字号的分屏收敛上限按它算（见 LyricLayout.capForNarrowWindow）。
+    // 放在这里而不是 initState，是因为 initState 阶段不能读 MediaQuery。
+    LyricLayout.noteWindowWidth(MediaQuery.sizeOf(context).width);
     final bool muted = !TickerMode.of(context);
     if (muted != _tickerModeMuted) {
       _tickerModeMuted = muted;

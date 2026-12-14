@@ -49,8 +49,67 @@ class LyricLayout {
   /// 之前是 `max(8vw, 12px)` 固定公式，导致字号过大且不可调。
   /// 现在改为从 [LyricPreferences] 读取，默认 15px，范围 12~30px。
   /// 调用方仍传 [BuildContext]，保留以便未来根据屏幕尺寸自适应缩放。
+  ///
+  /// 车机分屏下再经 [capForNarrowWindow] 收一次上限（见该方法的说明）。
   static double fontSize(BuildContext context) {
-    return clampReadableFontSize(LyricPreferences.instance.fontSize);
+    return capForNarrowWindow(
+      clampReadableFontSize(LyricPreferences.instance.fontSize),
+    );
+  }
+
+  // ============== 分屏窄窗口的字号上限（车机 3:7 / 7:3） ==============
+
+  /// 最近一次布局的窗口宽度（dp），由 [noteWindowWidth] 回填。
+  ///
+  /// 不用 `MediaQuery.sizeOf(context)` 现取：`fontSize` 会在 `initState`
+  /// 里被调用做字形预热，那里读 MediaQuery 会触发
+  /// 「dependOnInheritedWidgetOfExactType 在 initState 之前被调用」断言。
+  static double _narrowWindowWidth = 0;
+
+  /// 回填当前窗口宽度。只写字段、不触发重建（AGENTS §10 同款通道）。
+  static void noteWindowWidth(double width) {
+    if (width.isFinite && width > 0) _narrowWindowWidth = width;
+  }
+
+  /// 窄窗口下把用户字号收敛到「一行放得下 20 来个汉字」的上限。
+  ///
+  /// 背景（2026-12-14 真机反馈）：用户为全屏调大的字号（常见 28~40）落进
+  /// 车机分屏 380~420dp 的栏里，一行只能放三五个字、整屏两行，读起来像
+  /// 大字报。MD3 播放页的 `LyricsView` 自己有按栏宽收敛的一套，但 AM 播放页
+  /// 的歌词直接吃用户字号 —— 两条路径必须一起收，否则用户换个播放页样式就
+  /// 前功尽弃（用户此前正是「改了好像没改」，因为一直在用 AM 播放页）。
+  ///
+  /// 分档按**窗口宽度**而不是歌词区宽度：三分屏整窗就是歌词区（<620dp ——
+  /// 播放页自己在 600dp 以下才走窄版布局，见 `isWidePlayerTabLayout`，所以这条
+  /// 分界与「窄版播放页」完全重合，除数 22 → 约 22 个汉字一行）；七分屏窗口
+  /// ~750dp、歌词只占一栏，除数 19（上限约 39px，用户字号通常小于它 → 原样
+  /// 返回，不打扰已经满意的观感）；全屏（≥900dp）直接返回用户值，一个像素都不动。
+  ///
+  /// 下限 13px：字号再小就跌破 [minThinWeightReadableFontSize]，细体笔画糊成一片。
+  static double capForNarrowWindow(double size) {
+    double w = _narrowWindowWidth;
+    // 首帧（字形预热跑在 initState 里，那时还没回填过）直接从窗口取一次，
+    // 免得预热用的字号与正式渲染的不是同一档。
+    if (w <= 0) w = _windowWidthFromPlatform();
+    if (w <= 0 || w >= 900) return size;
+    final double divisor = w < 620 ? 22.0 : 19.0;
+    final double byWidth = w / divisor;
+    final double cap = byWidth < 13.0 ? 13.0 : byWidth;
+    return size < cap ? size : cap;
+  }
+
+  /// 不经 MediaQuery 取窗口逻辑宽度（`initState` 阶段的兜底）。
+  ///
+  /// 只用于首帧预热，不参与「显示大小」换算 —— 档位分界是 620/900dp 这种
+  /// 粗粒度值，显示大小 ±20% 不会跨档。
+  static double _windowWidthFromPlatform() {
+    final views = WidgetsBinding.instance.platformDispatcher.views;
+    if (views.isEmpty) return 0;
+    final view = views.first;
+    final dpr = view.devicePixelRatio;
+    if (dpr <= 0) return 0;
+    final w = view.physicalSize.width / dpr;
+    return w.isFinite ? w : 0;
   }
 
   /// 行高系数：返回用户偏好行高系数（基于 [LyricPreferences.lineSpacing]）。

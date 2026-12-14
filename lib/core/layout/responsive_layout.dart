@@ -16,6 +16,7 @@ import '../glass/glass_tab_glyphs.dart';
 import '../theme/motion_constants.dart';
 import 'glass_dock_raise.dart';
 import 'glass_wide_row.dart';
+import 'split_screen.dart';
 import 'tv_nav_focus_bridge.dart';
 
 import '../utils/app_haptics.dart';
@@ -194,6 +195,18 @@ bool shouldUseCompactPhoneRail({
 /// 以后若上游重做了桌面外壳的底部挂载（例如把播放条搬进 Scaffold 的
 /// bottomNavigationBar 槽位并吃 SafeArea），可再置 false 复验一次。
 const bool kBydDesktopModeLockedOff = true;
+
+/// 车机分屏（7:3）下把主导航从**左侧竖排 rail** 换成**顶部横排菜单栏**。
+///
+/// 为什么：分屏窗口只有 ~750dp 宽，左侧竖排 rail 把内容区又切掉 96dp，三个
+/// 入口各自浮在半空、上下都是空白（2026-12-14 真机反馈「位置很奇怪」）。改成
+/// 顶部一条横栏后，宽度全还给内容、入口贴着屏幕顶边，读起来像「大屏 App 的
+/// 顶部菜单」，也符合分屏下「上下分层」的直觉。
+///
+/// **只在分屏生效**：全屏仍走原 rail —— 用户明确要求「全屏的时候在左侧挺好」。
+/// 判据用 [isSplitScreenWindow]（整屏宽 vs 窗口宽），不依赖绝对宽度阈值，
+/// 三分屏（<600dp，本来就没有 rail）天然不受影响。
+const bool kBydTopNavInSplit = true;
 
 /// 锁死版 [kDesktopModeEnabled]：写入被忽略，恒为 false。
 ///
@@ -1603,12 +1616,15 @@ class _ResponsiveScaffoldState extends State<ResponsiveScaffold>
         Theme.of(context).navigationRailTheme.backgroundColor ??
         Theme.of(context).colorScheme.surface;
     final leftCutoutInset = mq.padding.left;
-    return Scaffold(
-      key: _scaffoldKey,
-      appBar: widget.appBar,
-      // 横屏左右安全区：侧栏与内容避开异形屏/圆角屏的左右 cutout（刘海横置）。
-      // 只保护左右，上下留给页面自身的 AppBar / body 处理。
-      body: Stack(
+    // BYD 车机分屏：主导航改到顶部横栏，左侧 rail 收起（见 [kBydTopNavInSplit]）。
+    // 计算放在 Stack 之前：下面两处 rail 槽位动画要读它决定「恒收起」。
+    // 二级页面（rail 本来就要收起）不挂横栏：横栏只是 rail 的另一种排布，
+    // 不能比 rail 多留一条。
+    final bool railShouldHide =
+        widget.hideRailNavigation ?? widget.hideNavigation;
+    final bool topNav =
+        kBydTopNavInSplit && !railShouldHide && _bydTopNavApplies(context);
+    final Widget contentStack = Stack(
         fit: StackFit.expand,
         children: [
           // 左侧挖孔安全区原本直接露出壁纸；自定义背景下，半透明 rail 与这条
@@ -1647,11 +1663,16 @@ class _ResponsiveScaffoldState extends State<ResponsiveScaffold>
             AnimatedBuilder(
               animation: _railHideCurve,
               builder: (context, _) {
-                final hideRail =
-                    widget.hideRailNavigation ?? widget.hideNavigation;
-                final double c = kTvBuild
-                    ? (hideRail ? 1.0 : 0.0)
-                    : _railHideCurve.value.clamp(0.0, 1.0);
+                // 分屏顶部导航时 rail 恒收起：入口已经在顶部横栏里，左侧槽位
+                // 必须归零，宽度整条还给内容区（见 [kBydTopNavInSplit]）。
+                final hideRail = topNav || railShouldHide;
+                // topNav 时不走收起动画：横栏与本帧同时出现，槽位必须当帧
+                // 归零，否则会看到「横栏已出、左侧 rail 还在往外滑」的错位。
+                final double c = topNav
+                    ? 1.0
+                    : (kTvBuild
+                          ? (hideRail ? 1.0 : 0.0)
+                          : _railHideCurve.value.clamp(0.0, 1.0));
                 // 同帧回填「当前可见的左缘保留宽」（_MeasureWidth 同款只写字段
                 // 通道）：滑出全程逐帧收缩，供形态交棒浮层的胶囊端点跟随 rail
                 // 滑出进度（见 navigationRailVisibleInset 的说明）。
@@ -1753,11 +1774,16 @@ class _ResponsiveScaffoldState extends State<ResponsiveScaffold>
             AnimatedBuilder(
               animation: _railHideCurve,
               builder: (context, _) {
-                final hideRail =
-                    widget.hideRailNavigation ?? widget.hideNavigation;
-                final double c = kTvBuild
-                    ? (hideRail ? 1.0 : 0.0)
-                    : _railHideCurve.value.clamp(0.0, 1.0);
+                // 分屏顶部导航时 rail 恒收起：入口已经在顶部横栏里，左侧槽位
+                // 必须归零，宽度整条还给内容区（见 [kBydTopNavInSplit]）。
+                final hideRail = topNav || railShouldHide;
+                // topNav 时不走收起动画：横栏与本帧同时出现，槽位必须当帧
+                // 归零，否则会看到「横栏已出、左侧 rail 还在往外滑」的错位。
+                final double c = topNav
+                    ? 1.0
+                    : (kTvBuild
+                          ? (hideRail ? 1.0 : 0.0)
+                          : _railHideCurve.value.clamp(0.0, 1.0));
                 return Visibility(
                   visible: !(hideRail && c >= 1.0),
                   maintainState: true,
@@ -1788,6 +1814,124 @@ class _ResponsiveScaffoldState extends State<ResponsiveScaffold>
             ),
           ),
         ],
+      );
+    // 分屏下顶部横栏占掉一条高（~68dp），内容区被挤压——正是用户要的
+    // 「上边有个大菜单栏」；全屏走原样（topNav 恒 false）。
+    return Scaffold(
+      key: _scaffoldKey,
+      appBar: widget.appBar,
+      // 横屏左右安全区：侧栏与内容避开异形屏/圆角屏的左右 cutout（刘海横置）。
+      // 只保护左右，上下留给页面自身的 AppBar / body 处理。
+      body: topNav
+          ? Column(
+              children: [
+                SafeArea(bottom: false, child: _buildBydTopNav()),
+                Expanded(child: contentStack),
+              ],
+            )
+          : contentStack,
+    );
+  }
+
+  /// 是否启用「分屏顶部导航」：有 rail 的宽度 + 确实处于分屏。
+  bool _bydTopNavApplies(BuildContext context) {
+    if (!usesNavigationRail(MediaQuery.sizeOf(context).width)) return false;
+    return isSplitScreenWindow(context);
+  }
+
+  /// 分屏顶部菜单栏：把 rail 的三个入口横排成一条贴顶的胶囊栏。
+  ///
+  /// 与 rail 共用 [_handleDestinationSelected]（震动 / 胶囊回弹 / 切页全同一条
+  /// 出口），也共用同一份 [ResponsiveScaffold.railDestinations] —— 页面侧零改动。
+  Widget _buildBydTopNav() {
+    final scheme = Theme.of(context).colorScheme;
+    final destinations = widget.railDestinations;
+    return Container(
+      height: 68,
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      decoration: BoxDecoration(
+        color: scheme.surface,
+        border: Border(
+          bottom: BorderSide(
+            color: scheme.outlineVariant.withValues(alpha: 0.7),
+            width: 1,
+          ),
+        ),
+      ),
+      child: Row(
+        children: [
+          for (int i = 0; i < destinations.length; i++) ...[
+            if (i > 0) const SizedBox(width: 6),
+            _BydTopNavItem(
+              selected: widget.selectedIndex == i,
+              icon: widget.selectedIndex == i
+                  ? (destinations[i].selectedIcon ?? destinations[i].icon)
+                  : destinations[i].icon,
+              label: destinations[i].label,
+              onTap: () => _handleDestinationSelected(i),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// 顶部菜单栏的单项：图标 + 文字横排，选中态铺一个实心胶囊。
+///
+/// 尺寸按「车机上离眼远」取大：栏高 68dp、胶囊高 46dp、图标 24dp、文字 16sp，
+/// 比 rail 的槽位（96dp 宽、图标 24 + 文字 12）更醒目，但占用高度只有一条。
+class _BydTopNavItem extends StatelessWidget {
+  const _BydTopNavItem({
+    required this.selected,
+    required this.icon,
+    required this.label,
+    required this.onTap,
+  });
+
+  final bool selected;
+  final Widget icon;
+  final Widget label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final Color fg = selected ? scheme.onSecondaryContainer : scheme.onSurfaceVariant;
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(23),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 200),
+          curve: Curves.easeOut,
+          height: 46,
+          padding: const EdgeInsets.symmetric(horizontal: 20),
+          decoration: BoxDecoration(
+            color: selected ? scheme.secondaryContainer : Colors.transparent,
+            borderRadius: BorderRadius.circular(23),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              IconTheme.merge(
+                data: IconThemeData(size: 24, color: fg),
+                child: icon,
+              ),
+              const SizedBox(width: 8),
+              DefaultTextStyle.merge(
+                style: TextStyle(
+                  fontSize: 16,
+                  height: 1.2,
+                  fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                  color: fg,
+                ),
+                child: label,
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

@@ -745,7 +745,7 @@ class LyricsViewState extends State<LyricsView> {
   /// 下限取**绝对值 13px**（此前是「用户字号 × 50%」）：那个相对下限在用户把
   /// 字号调到 36~40 时会把上限顶回 18~20，等于白收敛 —— 2026-12-14 真机反馈
   /// 「三分屏歌词还是很大，好像没改」正是这个下限在作祟。13px 与
-  /// [LyricLayout.minThinWeightReadableFontSize] 同档，再小细体就糊了。
+  /// `LyricLayout.minThinWeightReadableFontSize` 同档，再小细体就糊了。
   static double _effectiveFontSize(
     double availableWidth,
     double windowWidth,

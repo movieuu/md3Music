@@ -1848,7 +1848,6 @@ class _ResponsiveScaffoldState extends State<ResponsiveScaffold>
     final destinations = widget.railDestinations;
     return Container(
       height: 68,
-      padding: const EdgeInsets.symmetric(horizontal: 16),
       decoration: BoxDecoration(
         color: scheme.surface,
         border: Border(
@@ -1858,20 +1857,26 @@ class _ResponsiveScaffoldState extends State<ResponsiveScaffold>
           ),
         ),
       ),
-      child: Row(
-        children: [
-          for (int i = 0; i < destinations.length; i++) ...[
-            if (i > 0) const SizedBox(width: 6),
-            _BydTopNavItem(
-              selected: widget.selectedIndex == i,
-              icon: widget.selectedIndex == i
-                  ? (destinations[i].selectedIcon ?? destinations[i].icon)
-                  : destinations[i].icon,
-              label: destinations[i].label,
-              onTap: () => _handleDestinationSelected(i),
-            ),
+      // 用户可能把一级页签开到五六个（启动台 / 封面流 / 本地音乐…），750dp
+      // 的分屏宽度装不下时横向滚动，而不是撑爆 Row 报溢出。
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        child: Row(
+          children: [
+            for (int i = 0; i < destinations.length; i++) ...[
+              if (i > 0) const SizedBox(width: 6),
+              _BydTopNavItem(
+                selected: widget.selectedIndex == i,
+                icon: widget.selectedIndex == i
+                    ? (destinations[i].selectedIcon ?? destinations[i].icon)
+                    : destinations[i].icon,
+                label: destinations[i].label,
+                onTap: () => _handleDestinationSelected(i),
+              ),
+            ],
           ],
-        ],
+        ),
       ),
     );
   }
